@@ -73,6 +73,31 @@ std::string glString(GLenum name)
     return value ? reinterpret_cast<const char *>(value) : "";
 }
 
+// A hardware vendor such as NVIDIA also takes EGL_PLATFORM_SURFACELESS_MESA, so
+// the software device is asked for by name; it renders alike on every machine.
+EGLDisplay softwareDisplay()
+{
+    const auto queryDevices =
+            reinterpret_cast<PFNEGLQUERYDEVICESEXTPROC>(eglGetProcAddress("eglQueryDevicesEXT"));
+    const auto queryDeviceString = reinterpret_cast<PFNEGLQUERYDEVICESTRINGEXTPROC>(
+            eglGetProcAddress("eglQueryDeviceStringEXT"));
+    const auto getDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(
+            eglGetProcAddress("eglGetPlatformDisplayEXT"));
+    EGLint count = 0;
+    if (!queryDevices || !queryDeviceString || !getDisplay || !queryDevices(0, nullptr, &count)
+        || count <= 0)
+        return EGL_NO_DISPLAY;
+    std::vector<EGLDeviceEXT> devices(count);
+    if (!queryDevices(count, devices.data(), &count))
+        return EGL_NO_DISPLAY;
+    for (EGLint i = 0; i < count; ++i) {
+        const char *extensions = queryDeviceString(devices[i], EGL_EXTENSIONS);
+        if (extensions && hasExtension(extensions, "EGL_MESA_device_software"))
+            return getDisplay(EGL_PLATFORM_DEVICE_EXT, devices[i], nullptr);
+    }
+    return EGL_NO_DISPLAY;
+}
+
 } // namespace
 
 bool hasExtension(std::string_view list, std::string_view extension)
@@ -102,11 +127,11 @@ std::shared_ptr<EglContext> EglContext::create(gbm_device *device, uint32_t form
 
 std::shared_ptr<EglContext> EglContext::createSurfaceless(int alphaSize)
 {
+    EGLDisplay display = softwareDisplay();
+    if (display == EGL_NO_DISPLAY)
+        display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
     auto context = std::shared_ptr<EglContext>(new EglContext);
-    if (!context->initialize(
-                eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr),
-                0, alphaSize)
-        || !context->makeCurrent())
+    if (!context->initialize(display, 0, alphaSize) || !context->makeCurrent())
         return nullptr;
     return context;
 }
