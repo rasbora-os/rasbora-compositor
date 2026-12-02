@@ -25,6 +25,7 @@
 #include "render/egl_fence.h"
 #include "render/egl_render_target.h"
 #include "render/gl_program.h"
+#include "render/gl_program_cache.h"
 #include "render/gl_render_pass.h"
 #include "render/gpu_timer.h"
 #include "render/renderer.h"
@@ -48,6 +49,9 @@ public:
     static std::unique_ptr<EglRenderer> create(gbm_device *device, uint32_t format);
 
     std::unique_ptr<EglRenderTarget> createTarget(gbm_surface *surface, const base::Size &size);
+
+    // Takes effect for the programs built by the first createTarget().
+    void setProgramCache(std::unique_ptr<GlProgramCache> cache) { m_programCache = std::move(cache); }
 
     // Must be called before an output destroys its target.
     void releaseTarget(EglRenderTarget *target);
@@ -253,6 +257,7 @@ private:
     GlRenderPass m_pass;
     std::unique_ptr<BackdropFilter> m_backdrop;
     std::unique_ptr<DropShadow> m_dropShadow;
+    std::unique_ptr<GlProgramCache> m_programCache;
     GlProgram m_colorProgram;
     GlProgram m_textureProgram;
     GlProgram m_crossFadeProgram;

@@ -22,9 +22,10 @@ constexpr float kMaxSigma = 8;
 
 } // namespace
 
-bool DropShadow::initialize()
+bool DropShadow::initialize(const GlProgramCache *cache)
 {
-    m_program = GlProgram::create(shaders::texture_vertex_shader, shaders::blur_fragment_shader);
+    m_program = GlProgram::create(shaders::texture_vertex_shader, shaders::blur_fragment_shader,
+                                  cache);
     return m_program != 0;
 }
 

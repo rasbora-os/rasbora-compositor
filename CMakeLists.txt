@@ -784,7 +784,9 @@ add_library(cutefish-render STATIC
     src/render/gl_texture.cpp
     src/render/gl_texture.h
     src/render/gl_program.cpp
+    src/render/gl_program_cache.cpp
     src/render/gl_program.h
+    src/render/gl_program_cache.h
     src/render/gl_render_pass.cpp
     src/render/gl_render_pass.h
     src/render/backdrop_filter.cpp

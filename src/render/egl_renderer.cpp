@@ -76,15 +76,18 @@ std::unique_ptr<EglRenderTarget> EglRenderer::createTarget(gbm_surface *surface,
 bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externalOverride,
                                const char *backdropOverride)
 {
+    const GlProgramCache *cache = m_programCache.get();
     auto color =
             GlProgram::create(shaders::color_vertex_shader,
                               (fragmentOverride ? std::string(fragmentOverride)
                                                 : clippedFragment(shaders::color_fragment_shader))
-                                      .c_str());
+                                      .c_str(),
+                              cache);
     auto texture = GlProgram::create(shaders::texture_vertex_shader,
-                                     clippedFragment(shaders::texture_fragment_shader).c_str());
+                                     clippedFragment(shaders::texture_fragment_shader).c_str(), cache);
     auto crossFade = GlProgram::create(shaders::texture_vertex_shader,
-                                       clippedFragment(shaders::crossfade_fragment_shader).c_str());
+                                       clippedFragment(shaders::crossfade_fragment_shader).c_str(),
+                                       cache);
     if (!color || !texture || !crossFade)
         return false;
     auto external =
@@ -92,19 +95,20 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
                               (externalOverride ? std::string(externalOverride)
                                                 : clippedFragment(shaders::external_fragment_shader,
                                                                   shaders::external_extension))
-                                      .c_str());
+                                      .c_str(),
+                              cache);
     if (!external)
         CF_WARNING(cfRender)
                 << "GL_OES_EGL_image_external is unavailable; DMA-BUF buffers cannot be composited";
     // A driver that cannot build blur and glass still gets a desktop without
     // them.
     auto backdrop = std::make_unique<BackdropFilter>(m_context);
-    if (backdrop->initialize(backdropOverride))
+    if (backdrop->initialize(backdropOverride, cache))
         m_backdrop = std::move(backdrop);
     else
         CF_WARNING(cfRender) << "Blur and glass shaders are unavailable; drawing without them";
     auto dropShadow = std::make_unique<DropShadow>();
-    if (dropShadow->initialize())
+    if (dropShadow->initialize(cache))
         m_dropShadow = std::move(dropShadow);
     else
         CF_WARNING(cfRender) << "The shadow shader is unavailable; drawing without shadows";

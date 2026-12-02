@@ -11,6 +11,8 @@
 
 namespace cutefish::render {
 
+class GlProgramCache;
+
 class GlProgram
 {
 public:
@@ -20,7 +22,10 @@ public:
     GlProgram &operator=(GlProgram &&other) noexcept;
     GlProgram(const GlProgram &) = delete;
     GlProgram &operator=(const GlProgram &) = delete;
-    static GlProgram create(const char *vertex, const char *fragment);
+    // With a `cache`, a program linked before is loaded instead of compiled,
+    // and a newly linked one is saved.
+    static GlProgram create(const char *vertex, const char *fragment,
+                            const GlProgramCache *cache = nullptr);
 
     operator GLuint() const { return m_name; }
 

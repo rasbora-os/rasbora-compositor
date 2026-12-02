@@ -607,8 +607,11 @@ bool DrmBackend::reprobe()
 
 bool DrmBackend::initRenderer()
 {
-    if (!m_renderBackend)
+    if (!m_renderBackend) {
         m_renderer = render::EglRenderer::create(m_gbm, m_format);
+        if (m_renderer)
+            m_renderer->setProgramCache(std::make_unique<render::GlProgramCache>());
+    }
     if (!renderer())
         return false;
     for (const auto &output : m_outputs) {

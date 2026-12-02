@@ -19,7 +19,7 @@ namespace cutefish::render {
 class DropShadow
 {
 public:
-    bool initialize();
+    bool initialize(const GlProgramCache *cache = nullptr);
 
     // Needs a raster scale of 1, so logical units are image pixels, and no
     // rounded clip set.

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/logging.h"
+#include "render/gl_program_cache.h"
 #include "render_shaders.h"
 
 namespace cutefish::render {
@@ -33,7 +34,7 @@ GLuint compileShader(GLenum type, const char *source)
     return shader;
 }
 
-GLuint linkProgram(const char *vertexSource, const char *fragmentSource)
+GLuint linkProgram(const char *vertexSource, const char *fragmentSource, bool retrievable)
 {
     const GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexSource);
     if (!vertex)
@@ -56,6 +57,8 @@ GLuint linkProgram(const char *vertexSource, const char *fragmentSource)
     // attributes.
     glBindAttribLocation(program, GlProgram::kPositionAttribute, "aPosition");
     glBindAttribLocation(program, GlProgram::kTexCoordAttribute, "aTexCoord");
+    if (retrievable)
+        glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
     glLinkProgram(program);
     glDeleteShader(vertex);
     glDeleteShader(fragment);
@@ -74,10 +77,17 @@ GLuint linkProgram(const char *vertexSource, const char *fragmentSource)
 
 } // namespace
 
-GlProgram GlProgram::create(const char *vertex, const char *fragment)
+GlProgram GlProgram::create(const char *vertex, const char *fragment, const GlProgramCache *cache)
 {
     GlProgram program;
-    program.m_name = linkProgram(vertex, fragment);
+    const bool cached = cache && GlProgramCache::available();
+    if (cached)
+        program.m_name = cache->load(vertex, fragment);
+    if (!program.m_name) {
+        program.m_name = linkProgram(vertex, fragment, cached);
+        if (program.m_name && cached)
+            cache->store(program.m_name, vertex, fragment);
+    }
     return program;
 }
 

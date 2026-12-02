@@ -24,7 +24,7 @@ public:
     {
     }
 
-    bool initialize(const char *fragmentOverride = nullptr);
+    bool initialize(const char *fragmentOverride = nullptr, const GlProgramCache *cache = nullptr);
     void resetTextures();
     // Called with the context current.
     void frameEnded();

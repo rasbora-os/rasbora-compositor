@@ -18,23 +18,26 @@
 
 namespace cutefish::render {
 
-bool BackdropFilter::initialize(const char *fragmentOverride)
+bool BackdropFilter::initialize(const char *fragmentOverride, const GlProgramCache *cache)
 {
     GlProgram blur =
             GlProgram::create(shaders::texture_vertex_shader,
                               (fragmentOverride ? std::string(fragmentOverride)
                                                 : fragmentPrecisionDefines() + shaders::blur_fragment_shader)
-                                      .c_str());
+                                      .c_str(),
+                              cache);
     GlProgram mask = GlProgram::create(
             shaders::texture_vertex_shader,
             (fragmentOverride ? std::string(fragmentOverride)
                               : clippedFragment(shaders::blur_mask_fragment_shader))
-                    .c_str());
+                    .c_str(),
+            cache);
     GlProgram glass =
             GlProgram::create(shaders::texture_vertex_shader,
                               (fragmentOverride ? std::string(fragmentOverride)
                                                 : clippedFragment(shaders::glass_fragment_shader))
-                                      .c_str());
+                                      .c_str(),
+                              cache);
     if (!blur || !mask || !glass)
         return false;
     m_blurProgram = std::move(blur);
