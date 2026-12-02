@@ -532,12 +532,11 @@ TEST_F(ViewporterPixelTest, RealDmaBufImportWhenRenderNodeIsAvailable)
     std::unique_ptr<gbm_device, decltype(&gbm_device_destroy)> device(gbm_create_device(fd.get()),
                                                                       gbm_device_destroy);
     ASSERT_TRUE(device);
-    if (!gbm_device_is_format_supported(device.get(), GBM_FORMAT_XRGB8888,
-                                        GBM_BO_USE_LINEAR | GBM_BO_USE_RENDERING))
+    // The pixels are written by the CPU, and NVIDIA cannot render to a linear buffer.
+    if (!gbm_device_is_format_supported(device.get(), GBM_FORMAT_XRGB8888, GBM_BO_USE_LINEAR))
         GTEST_SKIP() << "Render node does not support linear XRGB8888 allocation";
     std::unique_ptr<gbm_bo, decltype(&gbm_bo_destroy)> bo(
-            gbm_bo_create(device.get(), 64, 32, GBM_FORMAT_XRGB8888,
-                          GBM_BO_USE_LINEAR | GBM_BO_USE_RENDERING),
+            gbm_bo_create(device.get(), 64, 32, GBM_FORMAT_XRGB8888, GBM_BO_USE_LINEAR),
             gbm_bo_destroy);
     ASSERT_TRUE(bo);
     uint32_t stride = 0;

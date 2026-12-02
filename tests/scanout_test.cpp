@@ -1083,8 +1083,8 @@ TEST(CrossGpuScanout, EachBufferIsImportedOrCopiedOnceAndRetiredWithIt)
         ::close(fd);
         GTEST_SKIP() << "No GBM on the render node";
     }
-    gbm_bo *bo = gbm_bo_create(gbm, 4, 4, GBM_FORMAT_XRGB8888,
-                               GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
+    // Only the buffer's handles are used, and NVIDIA cannot render to a linear buffer.
+    gbm_bo *bo = gbm_bo_create(gbm, 4, 4, GBM_FORMAT_XRGB8888, GBM_BO_USE_LINEAR);
     cutefish::testing::FakeDrmDevice device;
     if (bo) {
         auto *imported = cutefish::backend::DrmFramebuffer::importForBuffer(&device, bo);
@@ -1120,8 +1120,9 @@ TEST(SharedFileScanout, AClientBufferTakesTheRenderersHandleAndNeverClosesIt)
         ::close(fd);
         GTEST_SKIP() << "No GBM on the render node";
     }
+    // Only the buffer's handles are used, and NVIDIA cannot render to a linear buffer.
     gbm_bo *bo = gbm_bo_create(gbm, 64, 64, GBM_FORMAT_XRGB8888,
-                               GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
+                               GBM_BO_USE_SCANOUT | GBM_BO_USE_LINEAR);
     cutefish::testing::FakeDrmDevice device;
     device.gbm = gbm;
     if (bo) {
