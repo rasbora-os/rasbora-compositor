@@ -262,7 +262,7 @@ TEST(AcceleratorConfiguration, EachConventionKeepsItsOwnOverrides)
     const auto maximize = toActionId(AcceleratorAction::ToggleMaximized);
     const auto launchpad = toActionId(AcceleratorAction::ToggleAppList);
     const Accelerator pcBinding(XKB_KEY_k, MetaDown | ControlDown);
-    const Accelerator commandBinding(XKB_KEY_space, MetaDown);
+    const Accelerator commandBinding(XKB_KEY_k, MetaDown);
 
     AcceleratorConfiguration configuration(file);
     configuration.initialize();
@@ -317,7 +317,7 @@ TEST(AcceleratorConfiguration, CustomCommandsPersistSurviveRestoreAllAndAreRemov
 {
     input_test::TemporaryDirectory directory;
     const std::string file = directory.filePath("compositor.conf");
-    const Accelerator metaSpace(XKB_KEY_space, MetaDown);
+    const Accelerator metaK(XKB_KEY_k, MetaDown);
     AcceleratorActionId slot = 0;
     {
         AcceleratorConfiguration configuration(file);
@@ -333,15 +333,15 @@ TEST(AcceleratorConfiguration, CustomCommandsPersistSurviveRestoreAllAndAreRemov
         EXPECT_TRUE(configuration.isValid(slot));
         EXPECT_TRUE(configuration.defaultAcceleratorsForId(slot).empty());
 
-        ASSERT_EQ(AcceleratorConfigResult::Success, configuration.addUserAccelerator(slot, metaSpace));
-        EXPECT_EQ(static_cast<AcceleratorAction>(slot), *configuration.findAcceleratorAction(metaSpace));
+        ASSERT_EQ(AcceleratorConfigResult::Success, configuration.addUserAccelerator(slot, metaK));
+        EXPECT_EQ(static_cast<AcceleratorAction>(slot), *configuration.findAcceleratorAction(metaK));
         // A custom command shortcut is not a change to the defaults.
         EXPECT_FALSE(configuration.hasCustomAccelerators());
 
         // Restoring every default keeps the user's own shortcuts.
         configuration.restoreAllDefaults();
-        ASSERT_TRUE(configuration.findAcceleratorAction(metaSpace));
-        EXPECT_EQ(static_cast<AcceleratorAction>(slot), *configuration.findAcceleratorAction(metaSpace));
+        ASSERT_TRUE(configuration.findAcceleratorAction(metaK));
+        EXPECT_EQ(static_cast<AcceleratorAction>(slot), *configuration.findAcceleratorAction(metaK));
     }
     {
         AcceleratorConfiguration configuration(file);
@@ -350,23 +350,23 @@ TEST(AcceleratorConfiguration, CustomCommandsPersistSurviveRestoreAllAndAreRemov
         ASSERT_TRUE(command);
         EXPECT_EQ("Launcher", command->name);
         EXPECT_EQ("launcher --toggle", command->command);
-        ASSERT_TRUE(configuration.findAcceleratorAction(metaSpace));
+        ASSERT_TRUE(configuration.findAcceleratorAction(metaK));
 
         // Renaming keeps the slot and its keys.
         EXPECT_EQ(slot, configuration.setCustomCommand(slot, "Search", "launcher --search"));
         EXPECT_EQ("Search", configuration.customCommand(slot)->name);
-        EXPECT_TRUE(configuration.findAcceleratorAction(metaSpace));
+        EXPECT_TRUE(configuration.findAcceleratorAction(metaK));
         // Only custom slots can be given a command.
         EXPECT_FALSE(configuration.setCustomCommand(toActionId(AcceleratorAction::LockScreen), "x", "y"));
 
         EXPECT_TRUE(configuration.removeCustomCommand(slot));
         EXPECT_FALSE(configuration.customCommand(slot));
-        EXPECT_FALSE(configuration.findAcceleratorAction(metaSpace));
+        EXPECT_FALSE(configuration.findAcceleratorAction(metaK));
     }
     AcceleratorConfiguration configuration(file);
     configuration.initialize();
     EXPECT_TRUE(configuration.customCommands().empty());
-    EXPECT_FALSE(configuration.findAcceleratorAction(metaSpace));
+    EXPECT_FALSE(configuration.findAcceleratorAction(metaK));
     // The freed slot is the first one handed out again.
     EXPECT_EQ(slot, configuration.setCustomCommand(std::nullopt, "Again", "true"));
     EXPECT_FALSE(acceleratorActionFromName("custom-32"));
@@ -513,15 +513,15 @@ TEST_F(AcceleratorTest, ServiceValidatesConfirmsAndReportsConflicts)
     EXPECT_EQ("1", answer["keyText"].toString());
 
     EXPECT_EQ("success",
-              parse(service.addAccelerator("toggle-app-list", KEY_SPACE, 0,
+              parse(service.addAccelerator("toggle-app-list", KEY_K, 0,
                                            MetaDown))
                       ["result"].toString());
-    chord({KEY_LEFTMETA}, KEY_SPACE);
+    chord({KEY_LEFTMETA}, KEY_K);
     EXPECT_EQ(1, delegate.appListToggles);
     EXPECT_EQ("success",
               parse(service.restoreDefault("toggle-app-list"))
                       ["result"].toString());
-    chord({KEY_LEFTMETA}, KEY_SPACE);
+    chord({KEY_LEFTMETA}, KEY_K);
     EXPECT_EQ(1, delegate.appListToggles);
 
     const Accelerator metaTap(XKB_KEY_Super_L, NoModifier, Accelerator::KeyState::Released);
@@ -613,10 +613,19 @@ TEST_F(AcceleratorTest, ServiceListsActionsWithTheirDefaultsOverTheBus)
     const auto reply = proxy.call("accelerators");
     ASSERT_FALSE(reply.isError()) << reply.error().message;
     const base::json::Value actions = parse(reply.value<std::string>().value_or(""))["actions"];
-    EXPECT_EQ(51u, actions.size());
+    EXPECT_EQ(52u, actions.size());
     bool sawMaximize = false;
     bool sawOverview = false;
+    bool sawQuickSearch = false;
     for (const base::json::Value &action : actions.toArray()) {
+        if (action["name"].toString() == "toggle-quick-search") {
+            sawQuickSearch = true;
+            const base::json::Value &defaults = action["defaults"];
+            ASSERT_EQ(1u, defaults.size());
+            EXPECT_EQ(XKB_KEY_space, defaults[0]["keysym"].toInt());
+            EXPECT_EQ(static_cast<int>(MetaDown), defaults[0]["modifiers"].toInt());
+            continue;
+        }
         if (action["name"].toString() == "toggle-overview") {
             sawOverview = true;
             const base::json::Value &defaults = action["defaults"];
@@ -650,6 +659,7 @@ TEST_F(AcceleratorTest, ServiceListsActionsWithTheirDefaultsOverTheBus)
     }
     EXPECT_TRUE(sawMaximize);
     EXPECT_TRUE(sawOverview);
+    EXPECT_TRUE(sawQuickSearch);
 
     const auto added = proxy.call("addAccelerator", std::string("lock-screen"),
                                   uint32_t(KEY_ESC), uint32_t(0), uint32_t(MetaDown));

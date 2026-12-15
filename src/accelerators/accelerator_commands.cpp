@@ -248,6 +248,11 @@ void toggleClipboardHistory(const CommandContext &context)
     context.delegate->toggleClipboardHistory();
 }
 
+void toggleQuickSearch(const CommandContext &context)
+{
+    context.delegate->toggleQuickSearch();
+}
+
 void mediaPlayPause(const CommandContext &context)
 {
     context.delegate->mediaPlayPause();

@@ -526,6 +526,25 @@ TEST_F(AcceleratorTest, TheClipboardHistoryKeyGoesToTheShellUnderBothConventions
     EXPECT_EQ(paste, keyboardDelegate->keys);
 }
 
+TEST_F(AcceleratorTest, MetaSpaceTogglesQuickSearch)
+{
+    wm::Window *window = makeWindow(base::Rect(100, 100, 300, 200));
+    manager.activation()->activate(window);
+
+    chord({KEY_LEFTMETA}, KEY_SPACE);
+    EXPECT_EQ(1, delegate.quickSearchToggles);
+    // Releasing Meta after the chord does not open Launchpad as well.
+    EXPECT_EQ(0, delegate.appListToggles);
+
+    // Command+Space stays the applications' Control+Space, which switches input methods.
+    seat.setShortcutConvention(input::ShortcutConvention::Command);
+    configuration->setConvention(input::ShortcutConvention::Command);
+    chord({KEY_LEFTALT}, KEY_SPACE);
+    EXPECT_EQ(1, delegate.quickSearchToggles);
+    chord({KEY_LEFTCTRL, KEY_LEFTALT}, KEY_SPACE);
+    EXPECT_EQ(2, delegate.quickSearchToggles);
+}
+
 TEST_F(AcceleratorTest, SendPasteTypesTheApplicationsPasteShortcut)
 {
     auto delegateOwner = std::make_unique<RecordingKeyboardDelegate>();
