@@ -47,6 +47,15 @@ add_library(cutefish-shell-clipboard-view STATIC
 target_link_libraries(cutefish-shell-clipboard-view PUBLIC cutefish-shell cutefish-shell-clipboard)
 target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-clipboard-view)
 
+add_library(cutefish-shell-quicksearch-view STATIC
+    src/shell/quicksearch/quick_search.cpp
+    src/shell/quicksearch/quick_search.h
+    src/shell/quicksearch/quick_search_view.cpp
+    src/shell/quicksearch/quick_search_view.h
+)
+target_link_libraries(cutefish-shell-quicksearch-view PUBLIC cutefish-shell cutefish-shell-quicksearch)
+target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-quicksearch-view)
+
 add_library(cutefish-shell-notresponding STATIC
     src/shell/notresponding/not_responding_sheets.cpp
     src/shell/notresponding/not_responding_sheets.h
