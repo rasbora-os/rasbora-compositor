@@ -65,6 +65,7 @@
 #include "shell/dock/dock.h"
 #include "shell/dock/dock_window.h"
 #include "shell/notresponding/not_responding_sheets.h"
+#include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/quick_search.h"
 #include "shell/quicksearch/settings_pages.h"
 #include "shell/notification/notification_ui.h"
@@ -765,7 +766,8 @@ void CompositorShell::initShell()
     auto *clipboard = m_shell->addComponent(std::make_unique<shell::ClipboardPicker>(
             m_shell.get(), std::make_unique<shell::ClipboardHistory>(environment.bus, *m_seat.selection())));
     auto *quickSearch = m_shell->addComponent(
-            std::make_unique<shell::QuickSearch>(m_shell.get(), std::make_unique<shell::SettingsPages>()));
+            std::make_unique<shell::QuickSearch>(m_shell.get(), std::make_unique<shell::SettingsPages>(),
+                                                std::make_unique<shell::AgentHistory>()));
     m_shell->addComponent(std::make_unique<shell::NotRespondingSheets>(m_shell.get()));
     auto *screenshot = m_shell->addComponent(std::make_unique<shell::ScreenCapture>(
             m_shell.get(), screenCaptureServices(dockWindow, wallpaper)));

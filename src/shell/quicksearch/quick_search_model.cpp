@@ -5,12 +5,15 @@
 #include "shell/quicksearch/quick_search_model.h"
 
 #include <algorithm>
+#include <array>
+#include <filesystem>
 #include <optional>
 
 #include "base/desktop_entry.h"
 #include "base/i18n.h"
 #include "base/strings.h"
 #include "shell/common/applications.h"
+#include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/calculator.h"
 #include "shell/quicksearch/search_text.h"
 #include "shell/quicksearch/settings_pages.h"
@@ -56,12 +59,16 @@ void appendBest(std::vector<QuickSearchResult> &results, std::vector<Ranked> ran
 
 } // namespace
 
-QuickSearchModel::QuickSearchModel(Applications &applications, SettingsPages &settingsPages)
+QuickSearchModel::QuickSearchModel(Applications &applications, SettingsPages &settingsPages,
+                                   AgentHistory *agentHistory)
     : m_applications(applications)
     , m_settingsPages(settingsPages)
+    , m_agentHistory(agentHistory)
 {
     m_subscriptions.push_back(m_applications.changed.connect([this] { update(); }));
     m_subscriptions.push_back(m_settingsPages.changed.connect([this] { update(); }));
+    if (m_agentHistory)
+        m_subscriptions.push_back(m_agentHistory->changed.connect([this] { searchConversations(); }));
 }
 
 QuickSearchModel::~QuickSearchModel() = default;
@@ -84,7 +91,48 @@ void QuickSearchModel::update()
         addApplications(query);
         addSettingsPages(query);
     }
+    m_localResults = m_results.size();
+    // The last query's conversations stay until this one's arrive, so the
+    // list does not flicker as the query is typed.
+    if (!m_query.empty())
+        m_results.insert(m_results.end(), m_conversations.begin(), m_conversations.end());
     changed();
+    searchConversations();
+}
+
+void QuickSearchModel::searchConversations()
+{
+    m_conversationSearch.cancel();
+    if (!m_agentHistory || m_query.empty() || !m_agentHistory->isEnabled()) {
+        showConversations({});
+        return;
+    }
+    m_conversationSearch = m_agentHistory->search(
+            m_query, kMaxConversations, [this](std::vector<AgentSearchHit> hits) { showConversations(hits); });
+}
+
+void QuickSearchModel::showConversations(const std::vector<AgentSearchHit> &hits)
+{
+    const bool wasShowing = m_results.size() > m_localResults;
+    m_results.resize(m_localResults);
+    m_conversations.clear();
+    for (const AgentSearchHit &hit : hits) {
+        const AgentConversation &conversation = *hit.conversation;
+        const std::string agent = conversation.agent == Agent::ClaudeCode ? "Claude Code" : "Codex";
+        std::string subtitle = hit.excerpt;
+        if (subtitle.empty()) {
+            const std::string project = std::filesystem::path(conversation.directory).filename().string();
+            subtitle = project.empty() ? agent : agent + " · " + project;
+        }
+        QuickSearchResult result {QuickSearchResult::Kind::Conversation, conversation.title, std::move(subtitle),
+                                  agentIcon(conversation.agent), conversation.id};
+        result.agent = conversation.agent;
+        result.directory = conversation.directory;
+        m_conversations.push_back(std::move(result));
+    }
+    m_results.insert(m_results.end(), m_conversations.begin(), m_conversations.end());
+    if (wasShowing || !m_conversations.empty())
+        changed();
 }
 
 void QuickSearchModel::addCalculation()
@@ -137,6 +185,18 @@ void QuickSearchModel::addSettingsPages(const SearchQuery &query)
     appendBest(m_results, std::move(ranked), kMaxSettingsPages);
 }
 
+std::string QuickSearchModel::agentIcon(Agent agent) const
+{
+    static constexpr std::array<const char *, 2> kClaude = {"com.anthropic.Claude", "claude-desktop"};
+    static constexpr std::array<const char *, 2> kCodex = {"com.openai.codex", "codex"};
+    for (const char *id : agent == Agent::ClaudeCode ? kClaude : kCodex) {
+        const DesktopEntryPtr entry = m_applications.byId(id);
+        if (entry && !entry->icon.empty())
+            return entry->icon;
+    }
+    return "utilities-terminal";
+}
+
 std::string QuickSearchModel::settingsIcon() const
 {
     const DesktopEntryPtr settings = m_applications.byId("cutefish-settings");
@@ -164,6 +224,10 @@ bool QuickSearchModel::activate(int row)
     case QuickSearchResult::Kind::SettingsPage:
         if (actions.openSettingsPage)
             actions.openSettingsPage(result.target);
+        return true;
+    case QuickSearchResult::Kind::Conversation:
+        if (actions.resumeConversation)
+            actions.resumeConversation(result.agent, result.target, result.directory);
         return true;
     }
     return false;

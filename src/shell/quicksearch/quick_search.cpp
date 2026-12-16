@@ -6,6 +6,9 @@
 
 #include <cmath>
 
+#include <pwd.h>
+#include <unistd.h>
+
 #include "base/dbus.h"
 #include "base/desktop_entry.h"
 #include "base/logging.h"
@@ -14,6 +17,7 @@
 #include "input/seat.h"
 #include "shell/common/app_launcher.h"
 #include "shell/common/applications.h"
+#include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
 #include "shell/quicksearch/settings_pages.h"
@@ -28,10 +32,12 @@ static const base::LogCategory cfQuickSearch("cutefish.shell.quicksearch");
 
 static constexpr const char *kService = "org.cutefish.QuickSearch";
 
-QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPages)
+QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPages,
+                         std::unique_ptr<AgentHistory> agentHistory)
     : m_shell(shell)
     , m_settingsPages(std::move(settingsPages))
-    , m_model(std::make_unique<QuickSearchModel>(shell->applications(), *m_settingsPages))
+    , m_agentHistory(std::move(agentHistory))
+    , m_model(std::make_unique<QuickSearchModel>(shell->applications(), *m_settingsPages, m_agentHistory.get()))
 {
     m_model->actions.launchApplication = [this](const base::DesktopEntry &entry) {
         if (entry.bundle && entry.exec.empty())
@@ -43,6 +49,9 @@ QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPa
         m_shell->openSettings({"-m", page});
     };
     m_model->actions.copyText = [this](const std::string &text) { copyText(text); };
+    m_model->actions.resumeConversation = [this](Agent agent, const std::string &id, const std::string &directory) {
+        resumeConversation(agent, id, directory);
+    };
 
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Picker);
     auto view = std::make_unique<QuickSearchView>(*m_model);
@@ -73,6 +82,8 @@ QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPa
     }));
     m_subscriptions.push_back(
             ui::Application::instance()->languageChanged.connect([this] { m_settingsPages->reload(); }));
+    // Reading the history takes a moment the first time; better before the search opens.
+    m_agentHistory->refresh();
 }
 
 QuickSearch::~QuickSearch()
@@ -144,6 +155,7 @@ void QuickSearch::open()
     if (isOpen())
         return;
     m_settingsPages->load();
+    m_agentHistory->refresh();
     m_hadKeyboard = false;
     m_view->reset();
     place();
@@ -170,6 +182,22 @@ void QuickSearch::activate(int row)
     // The keyboard goes back before what starts takes it.
     close();
     m_model->activate(row);
+}
+
+void QuickSearch::resumeConversation(Agent agent, const std::string &id, const std::string &directory)
+{
+    // The id goes into a shell command, so it may only be what the agents write.
+    if (id.empty() || id.find_first_not_of("0123456789abcdefABCDEF-") != std::string::npos) {
+        CF_WARNING(cfQuickSearch) << "Not resuming a conversation with the id" << id;
+        return;
+    }
+    const std::string command = agent == Agent::ClaudeCode ? "claude --resume " + id : "codex resume " + id;
+    // A login shell finds the agent where the person's profile puts it on
+    // the path, such as ~/.local/bin.
+    const struct passwd *user = getpwuid(getuid());
+    const std::string shell = user && user->pw_shell && *user->pw_shell ? user->pw_shell : "/bin/sh";
+    m_shell->launcher().launchCommand({"cutefish-terminal", "--workdir", directory, "-e", shell, "-l", "-c", command},
+                                      directory, "cutefish-terminal");
 }
 
 void QuickSearch::copyText(const std::string &text)

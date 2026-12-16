@@ -19,6 +19,7 @@
 #include "loop_test_util.h"
 #include "scene/node.h"
 #include "scene/scene.h"
+#include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/quick_search.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
@@ -90,6 +91,7 @@ protected:
     wm::Window *application = nullptr;
     shell::QuickSearch *search = nullptr;
     std::vector<std::string> launched;
+    std::vector<std::string> resumed;
     std::vector<std::string> opened;
     int ms = 0;
 
@@ -113,11 +115,22 @@ protected:
 
         auto pages = std::make_unique<shell::SettingsPages>(std::vector<std::string> {
                 "printf", "%s", "wlan\tWi-Fi\twireless\t\nfonts\tFonts\ttypeface\tAppearance\n"});
-        search = shell->addComponent(std::make_unique<shell::QuickSearch>(shell.get(), std::move(pages)));
+        directory.write("claude/projects/-home-me-zoo/5f0c9d1e-0000-4000-8000-000000000003.jsonl",
+                        R"({"type":"user","message":{"content":"Paint the zebra crossing"},)"
+                        R"("sessionId":"5f0c9d1e-0000-4000-8000-000000000003","cwd":"/home/me/zoo"})"
+                        "\n");
+        auto history = std::make_unique<shell::AgentHistory>(shell::AgentHistoryPaths {
+                directory.filePath("claude"), directory.filePath("codex"), directory.filePath("quicksearch.conf")});
+        search = shell->addComponent(
+                std::make_unique<shell::QuickSearch>(shell.get(), std::move(pages), std::move(history)));
         search->model().actions.launchApplication = [this](const base::DesktopEntry &entry) {
             launched.push_back(entry.id);
         };
         search->model().actions.openSettingsPage = [this](const std::string &page) { opened.push_back(page); };
+        search->model().actions.resumeConversation = [this](shell::Agent, const std::string &id,
+                                                            const std::string &directory) {
+            resumed.push_back(id + " in " + directory);
+        };
         frame();
     }
 
@@ -280,6 +293,21 @@ TEST_F(QuickSearchWindowTest, OpensSettingsPages)
     key(KEY_ENTER);
     EXPECT_FALSE(search->isOpen());
     EXPECT_EQ(std::vector<std::string> {"fonts"}, opened);
+}
+
+TEST_F(QuickSearchWindowTest, ResumesAgentConversations)
+{
+    open();
+    ASSERT_TRUE(test::runUntil([this] { return !search->agentHistory().isRefreshing(); }));
+    type({KEY_Z, KEY_E, KEY_B});
+    ASSERT_TRUE(test::runUntil([this] { return search->model().count() == 1; }));
+    const shell::QuickSearchResult &result = search->model().results()[0];
+    EXPECT_EQ(shell::QuickSearchResult::Kind::Conversation, result.kind);
+    EXPECT_EQ("Paint the zebra crossing", result.title);
+    EXPECT_EQ("Claude Code · zoo", result.subtitle);
+    key(KEY_ENTER);
+    EXPECT_FALSE(search->isOpen());
+    EXPECT_EQ(std::vector<std::string> {"5f0c9d1e-0000-4000-8000-000000000003 in /home/me/zoo"}, resumed);
 }
 
 TEST_F(QuickSearchWindowTest, ReturnCopiesTheCalculation)

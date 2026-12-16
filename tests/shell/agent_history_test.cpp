@@ -1,0 +1,272 @@
+// Copyright 2026 chengzhi23 <thanhtranngoc2211@gmail.com>
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <zstd.h>
+
+#include "loop_test_util.h"
+#include "shell/quicksearch/agent_conversation.h"
+#include "shell/quicksearch/agent_history.h"
+#include "temporary_directory.h"
+
+using namespace cutefish;
+using shell::Agent;
+using shell::AgentConversation;
+using shell::AgentConversations;
+using shell::AgentHistory;
+using shell::AgentSearchHit;
+using shell::ConversationReader;
+
+namespace {
+
+const char kClaudeSession[] =
+        R"({"type":"permission-mode","permissionMode":"default","sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n"
+        R"({"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Caveat</local-command-caveat>"},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001","cwd":"/home/me/rasbora"})"
+        "\n"
+        R"({"type":"user","message":{"role":"user","content":"Đóng gói ISO cho Rasbora\n<system-reminder>be brief</system-reminder>"},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001","cwd":"/home/me/rasbora"})"
+        "\n"
+        R"({"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"secret plan"},{"type":"text","text":"The ISO uses live-build."},{"type":"tool_use","name":"Bash","input":{"command":"ls iso"}}]},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n"
+        R"({"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"build.sh config"}]},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n"
+        R"({"type":"user","isSidechain":true,"message":{"role":"user","content":"a subagent's task"},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n"
+        R"({"type":"user","message":{"role":"user","content":"<command-name>/model</command-name>"},"sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n"
+        R"({"type":"ai-title","aiTitle":"Package the ISO","sessionId":"5f0c9d1e-0000-4000-8000-000000000001"})"
+        "\n";
+
+const char kCodexSession[] =
+        R"({"timestamp":"2026-12-16T08:00:00.000Z","type":"session_meta","payload":{"id":"0199a1b2-0000-7000-8000-000000000002","cwd":"/home/me/shop","originator":"codex_cli_rs","source":"cli"}})"
+        "\n"
+        R"({"timestamp":"2026-12-16T08:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd</environment_context>"}]}})"
+        "\n"
+        R"({"timestamp":"2026-12-16T08:00:02.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix the checkout total"}]}})"
+        "\n"
+        R"({"timestamp":"2026-12-16T08:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"Fix the checkout total","images":[]}})"
+        "\n"
+        R"({"timestamp":"2026-12-16T08:00:09.000Z","type":"event_msg","payload":{"type":"agent_message","message":"The total now rounds once, at the end."}})"
+        "\n";
+
+std::vector<std::string> texts(const AgentConversation &conversation)
+{
+    std::vector<std::string> result;
+    for (const shell::AgentMessage &message : conversation.messages)
+        result.push_back(message.text);
+    return result;
+}
+
+AgentConversation read(Agent agent, std::string_view lines)
+{
+    ConversationReader reader(agent);
+    while (!lines.empty()) {
+        const size_t end = std::min(lines.find('\n'), lines.size());
+        reader.readLine(lines.substr(0, end));
+        lines.remove_prefix(std::min(end + 1, lines.size()));
+    }
+    return reader.conversation();
+}
+
+std::shared_ptr<const AgentConversation> conversation(std::string title, std::vector<std::string> messages,
+                                                      int64_t lastActivity)
+{
+    ConversationReader reader(Agent::ClaudeCode);
+    std::string lines = R"({"type":"custom-title","customTitle":")" + title + "\"}\n";
+    for (const std::string &message : messages)
+        lines += R"({"type":"assistant","message":{"content":[{"type":"text","text":")" + message + "\"}]}}\n";
+    AgentConversation result = read(Agent::ClaudeCode, lines);
+    result.lastActivity = lastActivity;
+    return std::make_shared<const AgentConversation>(std::move(result));
+}
+
+std::vector<std::string> titles(const std::vector<AgentSearchHit> &hits)
+{
+    std::vector<std::string> result;
+    for (const AgentSearchHit &hit : hits)
+        result.push_back(hit.conversation->title);
+    return result;
+}
+
+std::string compressed(std::string_view text)
+{
+    std::string result(ZSTD_compressBound(text.size()), '\0');
+    result.resize(ZSTD_compress(result.data(), result.size(), text.data(), text.size(), 3));
+    return result;
+}
+
+class AgentHistoryTest : public testing::Test
+{
+protected:
+    test::TemporaryDirectory home;
+    AgentHistory history {{home.filePath("claude"), home.filePath("codex"), home.filePath("quicksearch.conf")}};
+
+    void refresh()
+    {
+        history.refresh();
+        ASSERT_TRUE(test::runUntil([this] { return !history.isRefreshing(); }));
+    }
+
+    void append(std::string_view name, std::string_view text)
+    {
+        std::ofstream stream(home.filePath(name), std::ios::binary | std::ios::app);
+        stream << text;
+    }
+};
+
+} // namespace
+
+TEST(AgentConversationReader, KeepsWhatThePersonAndClaudeSaid)
+{
+    const AgentConversation conversation = read(Agent::ClaudeCode, kClaudeSession);
+    EXPECT_EQ("5f0c9d1e-0000-4000-8000-000000000001", conversation.id);
+    EXPECT_EQ("/home/me/rasbora", conversation.directory);
+    EXPECT_EQ((std::vector<std::string> {"Đóng gói ISO cho Rasbora", "The ISO uses live-build."}),
+              texts(conversation));
+    EXPECT_EQ("Package the ISO", conversation.title);
+}
+
+TEST(AgentConversationReader, PrefersTheTitleThePersonGave)
+{
+    std::string lines = kClaudeSession;
+    lines += R"({"type":"custom-title","customTitle":"Rasbora ISO"})";
+    EXPECT_EQ("Rasbora ISO", read(Agent::ClaudeCode, lines).title);
+}
+
+TEST(AgentConversationReader, TitlesAnUntitledConversationByItsFirstPrompt)
+{
+    const AgentConversation conversation = read(Agent::Codex, kCodexSession);
+    EXPECT_EQ("Fix the checkout total", conversation.title);
+}
+
+TEST(AgentConversationReader, ReadsEachCodexMessageOnce)
+{
+    const AgentConversation conversation = read(Agent::Codex, kCodexSession);
+    EXPECT_EQ("0199a1b2-0000-7000-8000-000000000002", conversation.id);
+    EXPECT_EQ("/home/me/shop", conversation.directory);
+    EXPECT_EQ((std::vector<std::string> {"Fix the checkout total", "The total now rounds once, at the end."}),
+              texts(conversation));
+}
+
+TEST(AgentConversationReader, CleansPrompts)
+{
+    EXPECT_EQ("", shell::claudePromptText("<task-notification>done</task-notification>"));
+    EXPECT_EQ("hi", shell::claudePromptText("<system-reminder>x</system-reminder>\nhi"));
+    EXPECT_EQ("<div> is a tag", shell::claudePromptText("<div> is a tag"));
+    EXPECT_EQ("add tests", shell::codexPromptText("# Context\n\n## My request for Codex:\nadd tests\n"));
+    EXPECT_EQ("", shell::codexPromptText("<environment_context>cwd</environment_context>"));
+    EXPECT_EQ("a b…", shell::singleLine("  a\n\n b c", 3));
+}
+
+TEST(AgentSearch, MatchesWithoutAccentsAtWordStarts)
+{
+    const AgentConversations conversations = {conversation("Rasbora", {"Đóng gói ISO bằng live-build"}, 1)};
+    EXPECT_EQ(1u, shell::searchConversations(conversations, "dong goi", 5).size());
+    EXPECT_EQ(1u, shell::searchConversations(conversations, "ISO live", 5).size());
+    EXPECT_EQ(1u, shell::searchConversations(conversations, "bang", 5).size());
+    EXPECT_TRUE(shell::searchConversations(conversations, "uild", 5).empty());
+    EXPECT_TRUE(shell::searchConversations(conversations, "   ", 5).empty());
+    EXPECT_TRUE(shell::searchConversations(conversations, "d", 5).empty());
+}
+
+TEST(AgentSearch, RanksTitlesThenPhrasesThenTheNewest)
+{
+    const AgentConversations conversations = {
+            conversation("Old words", {"the release notes are written"}, 50),
+            conversation("Newest words", {"release the notes"}, 100),
+            conversation("Phrase", {"see the release notes"}, 10),
+            conversation("Release notes", {}, 1),
+    };
+    EXPECT_EQ((std::vector<std::string> {"Release notes", "Old words", "Phrase", "Newest words"}),
+              titles(shell::searchConversations(conversations, "release notes", 5)));
+    EXPECT_EQ(2u, shell::searchConversations(conversations, "release notes", 2).size());
+}
+
+TEST(AgentSearch, ExcerptsTheMessageAroundTheMatch)
+{
+    const AgentConversations conversations = {conversation(
+            "Notes", {"Một hai ba bốn năm sáu bảy tám chín mười: Đóng gói ISO bằng live-build ngay hôm nay"}, 1)};
+    const std::vector<AgentSearchHit> hits = shell::searchConversations(conversations, "dong goi", 5);
+    ASSERT_EQ(1u, hits.size());
+    EXPECT_EQ("…sáu bảy tám chín mười: Đóng gói ISO bằng live-build ngay hôm nay", hits[0].excerpt);
+    EXPECT_EQ("", shell::searchConversations(conversations, "notes", 5)[0].excerpt);
+
+    const AgentConversations marked = {conversation("Marked", {"## Plan\\n**Build** the `ISO` first"}, 1)};
+    const std::vector<AgentSearchHit> markedHits = shell::searchConversations(marked, "build", 5);
+    ASSERT_EQ(1u, markedHits.size());
+    EXPECT_EQ("Plan Build the ISO first", markedHits[0].excerpt);
+}
+
+TEST_F(AgentHistoryTest, ReadsClaudeAndCodexSessions)
+{
+    ASSERT_TRUE(home.write("claude/projects/-home-me-rasbora/5f0c9d1e-0000-4000-8000-000000000001.jsonl",
+                           kClaudeSession));
+    ASSERT_TRUE(home.write("codex/sessions/2026/12/16/rollout-2026-12-16T08-00-00-0199a1b2.jsonl", kCodexSession));
+    refresh();
+    ASSERT_EQ(2u, history.conversations().size());
+    EXPECT_TRUE(history.isEnabled());
+}
+
+TEST_F(AgentHistoryTest, ReadsCompressedCodexSessions)
+{
+    ASSERT_TRUE(home.write("codex/archived_sessions/rollout-2026-12-01T08-00-00-0199a1b2.jsonl.zst",
+                           compressed(kCodexSession)));
+    refresh();
+    ASSERT_EQ(1u, history.conversations().size());
+    EXPECT_EQ(Agent::Codex, history.conversations()[0]->agent);
+    EXPECT_EQ(2u, history.conversations()[0]->messages.size());
+}
+
+TEST_F(AgentHistoryTest, ReadsWhatIsAppended)
+{
+    const std::string name = "claude/projects/-home-me-rasbora/5f0c9d1e-0000-4000-8000-000000000001.jsonl";
+    ASSERT_TRUE(home.write(name, kClaudeSession));
+    refresh();
+    int changes = 0;
+    base::Subscription subscription = history.changed.connect([&changes] { ++changes; });
+
+    // Half a line waits for the rest.
+    append(name, R"({"type":"assistant","message":{"content":[{"type":"text","text":"Built)");
+    refresh();
+    EXPECT_EQ(2u, history.conversations()[0]->messages.size());
+    append(name, " it.\"}]}}\n");
+    refresh();
+    EXPECT_EQ(1, changes);
+    EXPECT_EQ("Built it.", history.conversations()[0]->messages.back().text);
+
+    refresh();
+    EXPECT_EQ(1, changes);
+}
+
+TEST_F(AgentHistoryTest, KeepsNothingWhenTurnedOff)
+{
+    ASSERT_TRUE(home.write("claude/projects/p/5f0c9d1e-0000-4000-8000-000000000001.jsonl", kClaudeSession));
+    refresh();
+    ASSERT_EQ(1u, history.conversations().size());
+
+    ASSERT_TRUE(home.write("quicksearch.conf", "[AgentConversations]\nEnabled=false\n"));
+    refresh();
+    EXPECT_FALSE(history.isEnabled());
+    EXPECT_TRUE(history.conversations().empty());
+}
+
+TEST_F(AgentHistoryTest, SearchesInTheBackground)
+{
+    ASSERT_TRUE(home.write("claude/projects/p/5f0c9d1e-0000-4000-8000-000000000001.jsonl", kClaudeSession));
+    refresh();
+    std::vector<AgentSearchHit> hits;
+    bool answered = false;
+    base::Job job = history.search("live build", 5, [&](std::vector<AgentSearchHit> found) {
+        hits = std::move(found);
+        answered = true;
+    });
+    ASSERT_TRUE(test::runUntil([&answered] { return answered; }));
+    ASSERT_EQ(1u, hits.size());
+    EXPECT_EQ("The ISO uses live-build.", hits[0].excerpt);
+}

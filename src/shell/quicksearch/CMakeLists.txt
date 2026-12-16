@@ -1,4 +1,9 @@
 add_library(cutefish-shell-quicksearch STATIC
+    agent_conversation.cpp
+    agent_conversation.h
+    agent_history.cpp
+    agent_history.h
+    agent_search.cpp
     calculator.cpp
     calculator.h
     quick_search_model.cpp
@@ -8,4 +13,4 @@ add_library(cutefish-shell-quicksearch STATIC
     settings_pages.cpp
     settings_pages.h
 )
-target_link_libraries(cutefish-shell-quicksearch PUBLIC cutefish-shell-common)
+target_link_libraries(cutefish-shell-quicksearch PUBLIC cutefish-shell-common PRIVATE PkgConfig::Zstd)

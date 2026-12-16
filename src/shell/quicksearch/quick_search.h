@@ -10,6 +10,7 @@
 
 #include "base/geometry.h"
 #include "base/signal.h"
+#include "shell/quicksearch/agent_conversation.h"
 #include "shell/shell.h"
 
 namespace cutefish::base::dbus {
@@ -18,17 +19,20 @@ class Object;
 
 namespace cutefish::shell {
 
+class AgentHistory;
 class QuickSearchModel;
 class QuickSearchView;
 class SettingsPages;
 class ShellWindow;
 
-// Finds applications and Settings pages, and calculates. As a Picker window
-// it only borrows the keyboard; losing it while shown closes the search.
+// Finds applications, Settings pages and agent conversations, and
+// calculates. As a Picker window it only borrows the keyboard; losing it
+// while shown closes the search.
 class QuickSearch : public Component
 {
 public:
-    QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPages);
+    QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPages,
+                std::unique_ptr<AgentHistory> agentHistory);
     ~QuickSearch() override;
 
     // org.cutefish.QuickSearch with its toggle method.
@@ -36,6 +40,7 @@ public:
 
     QuickSearchModel &model() const { return *m_model; }
     SettingsPages &settingsPages() const { return *m_settingsPages; }
+    AgentHistory &agentHistory() const { return *m_agentHistory; }
     ShellWindow *window() const { return m_window.get(); }
     QuickSearchView *view() const { return m_view; }
 
@@ -53,9 +58,11 @@ private:
     void applyGlass();
     void activate(int row);
     void copyText(const std::string &text);
+    void resumeConversation(Agent agent, const std::string &id, const std::string &directory);
 
     Shell *m_shell;
     std::unique_ptr<SettingsPages> m_settingsPages;
+    std::unique_ptr<AgentHistory> m_agentHistory;
     std::unique_ptr<QuickSearchModel> m_model;
     std::unique_ptr<ShellWindow> m_window;
     QuickSearchView *m_view = nullptr;
