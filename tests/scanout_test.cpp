@@ -1214,8 +1214,8 @@ TEST(CrossGpuScanout, CopyForBufferPreservesArgb8888Format)
         ::close(fd);
         GTEST_SKIP() << "No GBM on the render node";
     }
-    gbm_bo *bo = gbm_bo_create(gbm, 4, 4, GBM_FORMAT_ARGB8888,
-                               GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
+    // Only the buffer's handles are used, and NVIDIA cannot render to a linear buffer.
+    gbm_bo *bo = gbm_bo_create(gbm, 4, 4, GBM_FORMAT_ARGB8888, GBM_BO_USE_LINEAR);
     cutefish::testing::FakeDrmDevice device;
     if (bo) {
         const std::vector<uint8_t> pixels(4 * 4 * 4, 0xff);
