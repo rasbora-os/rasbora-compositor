@@ -134,6 +134,25 @@ std::string singleLine(std::string_view text, size_t maxCharacters)
     return base::strings::utf32ToUtf8(line);
 }
 
+std::string agentName(Agent agent)
+{
+    switch (agent) {
+    case Agent::ClaudeCode:
+        return "Claude Code";
+    case Agent::Codex:
+        return "Codex";
+    case Agent::OpenCode:
+        return "OpenCode";
+    }
+    return {};
+}
+
+AgentMessage agentMessage(std::string text)
+{
+    std::string folded = base::strings::utf32ToUtf8(foldForSearch(text, Punctuation::AsSpace));
+    return {std::move(text), std::move(folded)};
+}
+
 ConversationReader::ConversationReader(Agent agent)
 {
     m_conversation.agent = agent;
@@ -143,7 +162,7 @@ void ConversationReader::readLine(std::string_view line)
 {
     if (m_conversation.agent == Agent::ClaudeCode)
         readClaudeLine(line);
-    else
+    else if (m_conversation.agent == Agent::Codex)
         readCodexLine(line);
 }
 
@@ -227,8 +246,7 @@ void ConversationReader::addMessage(std::string text, bool fromPerson)
         return;
     if (fromPerson && m_firstPrompt.empty())
         m_firstPrompt = singleLine(text, kTitleLength);
-    std::string folded = base::strings::utf32ToUtf8(foldForSearch(text, Punctuation::AsSpace));
-    m_conversation.messages.push_back({std::move(text), std::move(folded)});
+    m_conversation.messages.push_back(agentMessage(std::move(text)));
 }
 
 const AgentConversation &ConversationReader::conversation()

@@ -37,15 +37,18 @@ struct AgentHistoryPaths {
     std::string claude;
     // Codex's, with sessions/ and archived_sessions/.
     std::string codex;
+    // OpenCode's data directory, with opencode.db in it.
+    std::string opencode;
     // Where Settings turns the search off.
     std::string settings;
 
-    // ~/.claude, ~/.codex and ~/.config/cutefish/quicksearch.conf.
+    // ~/.claude, ~/.codex, ~/.local/share/opencode and
+    // ~/.config/cutefish/quicksearch.conf.
     static AgentHistoryPaths defaults();
 };
 
-// The conversations of Claude Code and Codex on this computer, read in the
-// background. Each refresh reads only what was added to a file since the
+// The conversations of Claude Code, Codex and OpenCode on this computer, read
+// in the background. Each refresh reads only what was added to a file since the
 // last.
 class AgentHistory
 {

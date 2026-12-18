@@ -18,6 +18,7 @@
 #include "shell/common/app_launcher.h"
 #include "shell/common/applications.h"
 #include "shell/quicksearch/agent_history.h"
+#include "shell/quicksearch/agent_opencode.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
 #include "shell/quicksearch/settings_pages.h"
@@ -187,11 +188,25 @@ void QuickSearch::activate(int row)
 void QuickSearch::resumeConversation(Agent agent, const std::string &id, const std::string &directory)
 {
     // The id goes into a shell command, so it may only be what the agents write.
-    if (id.empty() || id.find_first_not_of("0123456789abcdefABCDEF-") != std::string::npos) {
+    const bool valid = agent == Agent::OpenCode
+                               ? isOpenCodeSessionId(id)
+                               : !id.empty() && id.find_first_not_of("0123456789abcdefABCDEF-") == std::string::npos;
+    if (!valid) {
         CF_WARNING(cfQuickSearch) << "Not resuming a conversation with the id" << id;
         return;
     }
-    const std::string command = agent == Agent::ClaudeCode ? "claude --resume " + id : "codex resume " + id;
+    std::string command;
+    switch (agent) {
+    case Agent::ClaudeCode:
+        command = "claude --resume " + id;
+        break;
+    case Agent::Codex:
+        command = "codex resume " + id;
+        break;
+    case Agent::OpenCode:
+        command = "opencode --session " + id;
+        break;
+    }
     // A login shell finds the agent where the person's profile puts it on
     // the path, such as ~/.local/bin.
     const struct passwd *user = getpwuid(getuid());

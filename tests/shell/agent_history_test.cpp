@@ -2,17 +2,20 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <sqlite3.h>
 #include <zstd.h>
 
 #include "loop_test_util.h"
 #include "shell/quicksearch/agent_conversation.h"
 #include "shell/quicksearch/agent_history.h"
+#include "shell/quicksearch/agent_opencode.h"
 #include "temporary_directory.h"
 
 using namespace cutefish;
@@ -101,11 +104,63 @@ std::string compressed(std::string_view text)
     return result;
 }
 
+// OpenCode's tables, with the columns the search reads.
+class OpenCodeDatabase
+{
+public:
+    explicit OpenCodeDatabase(const std::string &path)
+    {
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+        EXPECT_EQ(SQLITE_OK, sqlite3_open(path.c_str(), &m_database));
+        run("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, title TEXT, "
+            "time_updated INTEGER NOT NULL, time_archived INTEGER);"
+            "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, "
+            "seq INTEGER NOT NULL, data TEXT NOT NULL);"
+            "CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, "
+            "type TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal));");
+    }
+
+    ~OpenCodeDatabase() { sqlite3_close(m_database); }
+
+    void run(const std::string &sql) { EXPECT_EQ(SQLITE_OK, sqlite3_exec(m_database, sql.c_str(), nullptr, nullptr, nullptr)) << sql; }
+
+    void addSession(const std::string &id, const std::string &title, int64_t updated, const std::string &parent = {},
+                    bool archived = false)
+    {
+        run("INSERT INTO session_v2 VALUES ('" + id + "', " + (parent.empty() ? "NULL" : "'" + parent + "'")
+            + ", '/home/me/rasbora', '" + title + "', " + std::to_string(updated) + ", " + (archived ? "1" : "NULL") + ")");
+    }
+
+    void addUser(const std::string &session, int seq, const std::string &text)
+    {
+        run("INSERT INTO session_message VALUES ('msg_" + std::to_string(seq) + session + "', '" + session
+            + "', 'user', " + std::to_string(seq) + ", '{\"text\":\"" + text + "\",\"files\":[]}')");
+    }
+
+    // The parts are of one assistant message; a tool part is not text.
+    void addAssistant(const std::string &session, int seq, const std::vector<std::string> &texts)
+    {
+        const std::string message = "msg_" + std::to_string(seq) + session;
+        run("INSERT INTO session_message VALUES ('" + message + "', '" + session + "', 'assistant', "
+            + std::to_string(seq) + ", '{\"content\":[]}')");
+        int ordinal = 0;
+        for (const std::string &text : texts)
+            run("INSERT INTO session_part VALUES ('" + message + "', '" + session + "', " + std::to_string(ordinal++)
+                + ", 'text', '{\"type\":\"text\",\"text\":\"" + text + "\"}')");
+        run("INSERT INTO session_part VALUES ('" + message + "', '" + session + "', " + std::to_string(ordinal)
+            + ", 'tool', '{\"type\":\"tool\",\"text\":\"ls output\"}')");
+    }
+
+private:
+    sqlite3 *m_database = nullptr;
+};
+
 class AgentHistoryTest : public testing::Test
 {
 protected:
     test::TemporaryDirectory home;
-    AgentHistory history {{home.filePath("claude"), home.filePath("codex"), home.filePath("quicksearch.conf")}};
+    AgentHistory history {{home.filePath("claude"), home.filePath("codex"), home.filePath("opencode"),
+                           home.filePath("quicksearch.conf")}};
 
     void refresh()
     {
@@ -269,4 +324,96 @@ TEST_F(AgentHistoryTest, SearchesInTheBackground)
     ASSERT_TRUE(test::runUntil([&answered] { return answered; }));
     ASSERT_EQ(1u, hits.size());
     EXPECT_EQ("The ISO uses live-build.", hits[0].excerpt);
+}
+
+TEST_F(AgentHistoryTest, ReadsOpenCodeSessions)
+{
+    OpenCodeDatabase database(home.filePath("opencode/opencode.db"));
+    database.addSession("ses_aaa111", "Zebra crossing indexer", 1797563121258);
+    database.addUser("ses_aaa111", 1, "Please find the zebra bug");
+    database.addAssistant("ses_aaa111", 2, {"Checked the parser.", "The bug is in the tokenizer."});
+    database.addSession("ses_bbb222", "New session - 2026-12-18T03:00:00.000Z", 1797563000000);
+    database.addUser("ses_bbb222", 1, "Rename the Dock icons");
+    // A subagent's session, an archived one and one nobody wrote in.
+    database.addSession("ses_ccc333", "Subagent", 1797563100000, "ses_aaa111");
+    database.addUser("ses_ccc333", 1, "subagent task");
+    database.addSession("ses_ddd444", "Archived", 1797563100000, {}, true);
+    database.addUser("ses_ddd444", 1, "old work");
+    database.addSession("ses_eee555", "Empty", 1797563100000);
+    refresh();
+
+    ASSERT_EQ(2u, history.conversations().size());
+    const AgentConversation &newest = *history.conversations()[0];
+    EXPECT_EQ(Agent::OpenCode, newest.agent);
+    EXPECT_EQ("ses_aaa111", newest.id);
+    EXPECT_EQ("Zebra crossing indexer", newest.title);
+    EXPECT_EQ("/home/me/rasbora", newest.directory);
+    EXPECT_EQ(1797563121, newest.lastActivity);
+    EXPECT_EQ((std::vector<std::string> {"Please find the zebra bug",
+                                         "Checked the parser.\nThe bug is in the tokenizer."}),
+              texts(newest));
+    // A session without a title of its own takes its first prompt.
+    EXPECT_EQ("Rename the Dock icons", history.conversations()[1]->title);
+
+    std::vector<AgentSearchHit> hits;
+    bool answered = false;
+    base::Job job = history.search("tokenizer", 5, [&](std::vector<AgentSearchHit> found) {
+        hits = std::move(found);
+        answered = true;
+    });
+    ASSERT_TRUE(test::runUntil([&answered] { return answered; }));
+    ASSERT_EQ(1u, hits.size());
+    EXPECT_EQ("ses_aaa111", hits[0].conversation->id);
+}
+
+TEST_F(AgentHistoryTest, ReadsAgainOnlyTheOpenCodeSessionsThatChanged)
+{
+    OpenCodeDatabase database(home.filePath("opencode/opencode.db"));
+    database.addSession("ses_aaa111", "First", 1000000);
+    database.addUser("ses_aaa111", 1, "one");
+    database.addSession("ses_bbb222", "Second", 2000000);
+    database.addUser("ses_bbb222", 1, "two");
+    refresh();
+    ASSERT_EQ(2u, history.conversations().size());
+    const AgentConversation *second = history.conversations()[0].get();
+    int changes = 0;
+    base::Subscription subscription = history.changed.connect([&changes] { ++changes; });
+
+    refresh();
+    EXPECT_EQ(0, changes);
+    EXPECT_EQ(second, history.conversations()[0].get());
+
+    database.addAssistant("ses_aaa111", 2, {"done"});
+    database.run("UPDATE session_v2 SET time_updated = 3000000 WHERE id = 'ses_aaa111'");
+    refresh();
+    EXPECT_EQ(1, changes);
+    EXPECT_EQ("ses_aaa111", history.conversations()[0]->id);
+    EXPECT_EQ(2u, history.conversations()[0]->messages.size());
+
+    database.run("DELETE FROM session_v2 WHERE id = 'ses_bbb222'");
+    refresh();
+    EXPECT_EQ(1u, history.conversations().size());
+}
+
+TEST_F(AgentHistoryTest, IgnoresAMissingOrUnknownOpenCodeDatabase)
+{
+    refresh();
+    EXPECT_TRUE(history.conversations().empty());
+
+    {
+        OpenCodeDatabase database(home.filePath("opencode/opencode.db"));
+        database.run("DROP TABLE session_v2");
+        database.run("CREATE TABLE session (id TEXT)");
+    }
+    refresh();
+    EXPECT_TRUE(history.conversations().empty());
+}
+
+TEST(AgentOpenCode, RecognisesItsSessionIds)
+{
+    EXPECT_TRUE(shell::isOpenCodeSessionId("ses_d78e38358ffearZxVuUf8PcVlV"));
+    EXPECT_FALSE(shell::isOpenCodeSessionId("ses_"));
+    EXPECT_FALSE(shell::isOpenCodeSessionId("d78e38358ffe"));
+    EXPECT_FALSE(shell::isOpenCodeSessionId("ses_a; rm -rf ~"));
+    EXPECT_FALSE(shell::isOpenCodeSessionId("ses_a b"));
 }

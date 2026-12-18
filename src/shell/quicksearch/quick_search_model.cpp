@@ -8,6 +8,7 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <span>
 
 #include "base/desktop_entry.h"
 #include "base/i18n.h"
@@ -118,7 +119,7 @@ void QuickSearchModel::showConversations(const std::vector<AgentSearchHit> &hits
     m_conversations.clear();
     for (const AgentSearchHit &hit : hits) {
         const AgentConversation &conversation = *hit.conversation;
-        const std::string agent = conversation.agent == Agent::ClaudeCode ? "Claude Code" : "Codex";
+        const std::string agent = agentName(conversation.agent);
         std::string subtitle = hit.excerpt;
         if (subtitle.empty()) {
             const std::string project = std::filesystem::path(conversation.directory).filename().string();
@@ -189,7 +190,13 @@ std::string QuickSearchModel::agentIcon(Agent agent) const
 {
     static constexpr std::array<const char *, 2> kClaude = {"com.anthropic.Claude", "claude-desktop"};
     static constexpr std::array<const char *, 2> kCodex = {"com.openai.codex", "codex"};
-    for (const char *id : agent == Agent::ClaudeCode ? kClaude : kCodex) {
+    static constexpr std::array<const char *, 3> kOpenCode = {"ai.opencode.desktop", "opencode", "opencode-desktop"};
+    std::span<const char *const> ids = kClaude;
+    if (agent == Agent::Codex)
+        ids = kCodex;
+    else if (agent == Agent::OpenCode)
+        ids = kOpenCode;
+    for (const char *id : ids) {
         const DesktopEntryPtr entry = m_applications.byId(id);
         if (entry && !entry->icon.empty())
             return entry->icon;

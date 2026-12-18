@@ -120,7 +120,8 @@ protected:
                         R"("sessionId":"5f0c9d1e-0000-4000-8000-000000000003","cwd":"/home/me/zoo"})"
                         "\n");
         auto history = std::make_unique<shell::AgentHistory>(shell::AgentHistoryPaths {
-                directory.filePath("claude"), directory.filePath("codex"), directory.filePath("quicksearch.conf")});
+                directory.filePath("claude"), directory.filePath("codex"), directory.filePath("opencode"),
+                directory.filePath("quicksearch.conf")});
         search = shell->addComponent(
                 std::make_unique<shell::QuickSearch>(shell.get(), std::move(pages), std::move(history)));
         search->model().actions.launchApplication = [this](const base::DesktopEntry &entry) {

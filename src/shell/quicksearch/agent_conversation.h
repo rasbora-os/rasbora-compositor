@@ -15,6 +15,7 @@ namespace cutefish::shell {
 enum class Agent {
     ClaudeCode,
     Codex,
+    OpenCode,
 };
 
 struct AgentMessage {
@@ -22,6 +23,12 @@ struct AgentMessage {
     // foldForSearch() with punctuation as spaces, in UTF-8.
     std::string folded;
 };
+
+// The agent as its program is called.
+std::string agentName(Agent agent);
+
+// A message with its folded text for the search.
+AgentMessage agentMessage(std::string text);
 
 // One session of a coding agent, as its own history file records it.
 struct AgentConversation {
@@ -46,7 +53,8 @@ public:
     explicit ConversationReader(Agent agent);
 
     // A line of Claude Code's projects/<project>/<session>.jsonl or of
-    // Codex's sessions/.../rollout-<time>-<id>.jsonl; others are ignored.
+    // Codex's sessions/.../rollout-<time>-<id>.jsonl; others are ignored, and
+    // so is every line for OpenCode, which keeps its sessions in a database.
     void readLine(std::string_view line);
 
     // With the title chosen from what was read so far.

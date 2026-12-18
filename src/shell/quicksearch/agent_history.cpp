@@ -17,6 +17,7 @@
 #include "base/logging.h"
 #include "base/paths.h"
 #include "base/settings.h"
+#include "shell/quicksearch/agent_opencode.h"
 
 namespace fs = std::filesystem;
 
@@ -124,6 +125,7 @@ struct AgentHistory::Files {
     };
 
     std::map<std::string, File> byPath;
+    OpenCodeSessions opencode;
 
     void update(const FoundFile &found, File &file);
 };
@@ -184,7 +186,8 @@ void AgentHistory::Files::update(const FoundFile &found, File &file)
 AgentHistoryPaths AgentHistoryPaths::defaults()
 {
     const std::string home = base::paths::home();
-    return {home + "/.claude", home + "/.codex", base::paths::cutefishConfig("quicksearch")};
+    return {home + "/.claude", home + "/.codex", base::paths::dataHome() + "/opencode",
+            base::paths::cutefishConfig("quicksearch")};
 }
 
 AgentHistory::AgentHistory(AgentHistoryPaths paths)
@@ -208,6 +211,7 @@ void AgentHistory::refresh()
                 refreshed.enabled = base::Settings(paths.settings).boolValue(kEnabledKey, true);
                 if (!refreshed.enabled) {
                     files->byPath.clear();
+                    files->opencode = {};
                     refreshed.changed = !previous->empty();
                     refreshed.conversations = std::make_shared<const AgentConversations>();
                     return refreshed;
@@ -225,6 +229,8 @@ void AgentHistory::refresh()
                     files->update(file, entry);
                 }
                 files->byPath = std::move(byPath);
+                const std::vector<std::shared_ptr<const AgentConversation>> opencode =
+                        readOpenCodeSessions(paths.opencode + "/opencode.db", files->opencode);
 
                 // A Codex session compressed meanwhile is found under both names.
                 std::map<std::pair<Agent, std::string>, std::shared_ptr<const AgentConversation>> byId;
@@ -236,6 +242,8 @@ void AgentHistory::refresh()
                     if (!kept || kept->lastActivity < conversation->lastActivity)
                         kept = conversation;
                 }
+                for (const std::shared_ptr<const AgentConversation> &conversation : opencode)
+                    byId[{conversation->agent, conversation->id}] = conversation;
                 auto conversations = std::make_shared<AgentConversations>();
                 for (auto &[id, conversation] : byId)
                     conversations->push_back(std::move(conversation));
