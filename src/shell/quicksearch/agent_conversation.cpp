@@ -9,7 +9,6 @@
 
 #include "base/json.h"
 #include "base/strings.h"
-#include "shell/quicksearch/agent_opencode.h"
 #include "shell/quicksearch/search_text.h"
 
 namespace cutefish::shell {
@@ -146,31 +145,6 @@ std::string agentName(Agent agent)
         return "OpenCode";
     }
     return {};
-}
-
-std::vector<std::string> resumeCommand(Agent agent, const std::string &id, const std::string &shell,
-                                       const std::string &failure)
-{
-    // The id goes into a shell command, so it may only be what the agents write.
-    const bool valid = agent == Agent::OpenCode
-            ? isOpenCodeSessionId(id)
-            : !id.empty() && id.find_first_not_of("0123456789abcdefABCDEF-") == std::string::npos;
-    if (!valid)
-        return {};
-    std::string command;
-    switch (agent) {
-    case Agent::ClaudeCode:
-        command = "claude --resume " + id;
-        break;
-    case Agent::Codex:
-        command = "codex resume " + id;
-        break;
-    case Agent::OpenCode:
-        command = "opencode --session " + id;
-        break;
-    }
-    return {"/bin/sh", "-c", "\"$1\" -l -c \"$2\" || { printf '\\n%s\\n' \"$3\"; read -r _; }",
-            "sh", shell, command, failure};
 }
 
 AgentMessage agentMessage(std::string text)

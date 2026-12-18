@@ -761,7 +761,3 @@ msgstr "Het scherm, een venster of een geselecteerd deel vastleggen of opnemen"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "schermafbeelding;schermopname;vastleggen;opnemen;screenshot;screen recording;capture;record;"
-
-#: src/shell/quicksearch/quick_search.cpp
-msgid "The conversation could not be resumed. Press Enter to close this window."
-msgstr ""

@@ -761,7 +761,3 @@ msgstr "Capture ou grave a tela, uma janela ou uma área selecionada"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "captura de tela;gravação de tela;capturar;gravar;screenshot;print;"
-
-#: src/shell/quicksearch/quick_search.cpp
-msgid "The conversation could not be resumed. Press Enter to close this window."
-msgstr ""

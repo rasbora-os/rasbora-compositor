@@ -768,7 +768,3 @@ msgstr "Знімок або запис екрана, вікна чи вибра�
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "знімок екрана;запис екрана;захоплення;запис;screenshot;screen recording;"
-
-#: src/shell/quicksearch/quick_search.cpp
-msgid "The conversation could not be resumed. Press Enter to close this window."
-msgstr ""

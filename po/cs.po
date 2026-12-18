@@ -768,7 +768,3 @@ msgstr "Zachycení nebo nahrání obrazovky, okna nebo vybrané části"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "snímek obrazovky;záznam obrazovky;zachytit;nahrát;screenshot;screen recording;capture;record;"
-
-#: src/shell/quicksearch/quick_search.cpp
-msgid "The conversation could not be resumed. Press Enter to close this window."
-msgstr ""

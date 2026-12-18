@@ -761,7 +761,3 @@ msgstr "Ekranın, bir pencerenin veya seçili bir bölümün görüntüsünü al
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "ekran görüntüsü;ekran kaydı;yakala;kaydet;screenshot;"
-
-#: src/shell/quicksearch/quick_search.cpp
-msgid "The conversation could not be resumed. Press Enter to close this window."
-msgstr ""

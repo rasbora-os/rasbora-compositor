@@ -11,7 +11,6 @@
 
 #include "base/dbus.h"
 #include "base/desktop_entry.h"
-#include "base/i18n.h"
 #include "base/logging.h"
 #include "clipboard/selection.h"
 #include "clipboard/stored_source.h"
@@ -27,8 +26,6 @@
 #include "shell/shell_window.h"
 #include "ui/application.h"
 #include "ui/theme.h"
-
-using cutefish::i18n::tr;
 
 namespace cutefish::shell {
 
@@ -190,16 +187,32 @@ void QuickSearch::activate(int row)
 
 void QuickSearch::resumeConversation(Agent agent, const std::string &id, const std::string &directory)
 {
-    const struct passwd *user = getpwuid(getuid());
-    const std::string shell = user && user->pw_shell && *user->pw_shell ? user->pw_shell : "/bin/sh";
-    std::vector<std::string> command = resumeCommand(
-            agent, id, shell, tr("The conversation could not be resumed. Press Enter to close this window."));
-    if (command.empty()) {
+    // The id goes into a shell command, so it may only be what the agents write.
+    const bool valid = agent == Agent::OpenCode
+                               ? isOpenCodeSessionId(id)
+                               : !id.empty() && id.find_first_not_of("0123456789abcdefABCDEF-") == std::string::npos;
+    if (!valid) {
         CF_WARNING(cfQuickSearch) << "Not resuming a conversation with the id" << id;
         return;
     }
-    command.insert(command.begin(), {"cutefish-terminal", "--workdir", directory, "-e"});
-    m_shell->launcher().launchCommand(command, directory, "cutefish-terminal");
+    std::string command;
+    switch (agent) {
+    case Agent::ClaudeCode:
+        command = "claude --resume " + id;
+        break;
+    case Agent::Codex:
+        command = "codex resume " + id;
+        break;
+    case Agent::OpenCode:
+        command = "opencode --session " + id;
+        break;
+    }
+    // A login shell finds the agent where the person's profile puts it on
+    // the path, such as ~/.local/bin.
+    const struct passwd *user = getpwuid(getuid());
+    const std::string shell = user && user->pw_shell && *user->pw_shell ? user->pw_shell : "/bin/sh";
+    m_shell->launcher().launchCommand({"cutefish-terminal", "--workdir", directory, "-e", shell, "-l", "-c", command},
+                                      directory, "cutefish-terminal");
 }
 
 void QuickSearch::copyText(const std::string &text)
