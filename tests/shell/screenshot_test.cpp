@@ -355,6 +355,34 @@ TEST_F(ScreenshotTest, CaptureTakesThePortionAtTheScreensDensityToAFile)
     EXPECT_NE(name, second);
 }
 
+TEST_F(ScreenshotTest, ACaptureSavedToAFileIsAlsoCopied)
+{
+    capture->settings().setCustomFolder(false, directory.filePath("Shots"));
+    capture->startCaptureMode();
+    frame();
+    capture->setSelection(base::Rect(0, 0, 40, 20));
+    std::vector<std::string> saved;
+    capture->onSaved = [&saved](const std::vector<std::string> &paths) { saved = paths; };
+    tap(KEY_ENTER);
+    ASSERT_TRUE(test::runUntil([&saved] { return !saved.empty(); }));
+    ASSERT_TRUE(test::runUntil([this] { return seat.selection()->source() != nullptr; }));
+    const auto source = seat.selection()->source();
+    EXPECT_EQ((std::vector<std::string> {"image/png"}), source->formats());
+    int pipes[2];
+    ASSERT_EQ(0, pipe2(pipes, O_NONBLOCK));
+    source->send("image/png", pipes[1]);
+    std::string png;
+    ASSERT_TRUE(test::runUntil([&] {
+        char buffer[4096];
+        ssize_t n;
+        while ((n = read(pipes[0], buffer, sizeof(buffer))) > 0)
+            png.append(buffer, size_t(n));
+        return n == 0;
+    }));
+    close(pipes[0]);
+    EXPECT_EQ(ui::Bitmap::decodeFile(saved.front()).size(), ui::Bitmap::decode(png).size());
+}
+
 TEST_F(ScreenshotTest, CopiesGoToTheClipboardAsPng)
 {
     capture->startCaptureMode();
