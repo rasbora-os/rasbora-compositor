@@ -5,6 +5,8 @@ add_library(cutefish-shell-quicksearch STATIC
     agent_history.h
     agent_opencode.cpp
     agent_opencode.h
+    agent_resume.cpp
+    agent_resume.h
     agent_search.cpp
     calculator.cpp
     calculator.h

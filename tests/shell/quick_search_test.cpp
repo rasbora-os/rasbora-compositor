@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -11,6 +12,7 @@
 
 #include "base/desktop_entry.h"
 #include "loop_test_util.h"
+#include "shell/quicksearch/agent_resume.h"
 #include "shell/quicksearch/calculator.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/search_text.h"
@@ -286,4 +288,20 @@ TEST_F(QuickSearchModelTest, FollowsSettingsReloads)
     pages.reload();
     ASSERT_TRUE(test::runUntil([&changes] { return changes == 2; }));
     EXPECT_EQ(1, model.count());
+}
+
+TEST(AgentResumeTest, LinksClaudeDesktopToTheSession)
+{
+    EXPECT_EQ("claude://resume?session=5f0c9d1e-0000-4000-8000-000000000003",
+              shell::claudeDesktopResumeLink("5f0c9d1e-0000-4000-8000-000000000003"));
+}
+
+TEST(AgentResumeTest, FindsClaudeCodeInstalledInTheHomeFolder)
+{
+    const test::TemporaryDirectory home;
+    EXPECT_EQ(home.filePath(".local/bin/claude"), shell::claudeCodePaths(home.path()).front());
+
+    ASSERT_TRUE(home.write(".local/bin/claude", "#!/bin/sh\n"));
+    std::filesystem::permissions(home.filePath(".local/bin/claude"), std::filesystem::perms::owner_all);
+    EXPECT_TRUE(shell::hasClaudeCode(home.path()));
 }

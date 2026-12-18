@@ -59,6 +59,8 @@ private:
     void activate(int row);
     void copyText(const std::string &text);
     void resumeConversation(Agent agent, const std::string &id, const std::string &directory);
+    // False when Claude Desktop is not installed.
+    bool openInClaudeDesktop(const std::string &id);
 
     Shell *m_shell;
     std::unique_ptr<SettingsPages> m_settingsPages;

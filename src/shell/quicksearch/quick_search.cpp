@@ -17,8 +17,11 @@
 #include "input/seat.h"
 #include "shell/common/app_launcher.h"
 #include "shell/common/applications.h"
+#include "shell/common/task_manager.h"
+#include "shell/common/task_windows.h"
 #include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/agent_opencode.h"
+#include "shell/quicksearch/agent_resume.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
 #include "shell/quicksearch/settings_pages.h"
@@ -195,6 +198,10 @@ void QuickSearch::resumeConversation(Agent agent, const std::string &id, const s
         CF_WARNING(cfQuickSearch) << "Not resuming a conversation with the id" << id;
         return;
     }
+    const struct passwd *user = getpwuid(getuid());
+    const std::string home = user && user->pw_dir ? user->pw_dir : std::string();
+    if (agent == Agent::ClaudeCode && !hasClaudeCode(home) && openInClaudeDesktop(id))
+        return;
     std::string command;
     switch (agent) {
     case Agent::ClaudeCode:
@@ -209,10 +216,29 @@ void QuickSearch::resumeConversation(Agent agent, const std::string &id, const s
     }
     // A login shell finds the agent where the person's profile puts it on
     // the path, such as ~/.local/bin.
-    const struct passwd *user = getpwuid(getuid());
     const std::string shell = user && user->pw_shell && *user->pw_shell ? user->pw_shell : "/bin/sh";
     m_shell->launcher().launchCommand({"cutefish-terminal", "--workdir", directory, "-e", shell, "-l", "-c", command},
                                       directory, "cutefish-terminal");
+}
+
+bool QuickSearch::openInClaudeDesktop(const std::string &id)
+{
+    const DesktopEntryPtr entry = m_shell->applications().byId(kClaudeDesktopId);
+    if (!entry || entry->exec.empty())
+        return false;
+    m_shell->launcher().launch(*entry, {claudeDesktopResumeLink(id)});
+    // A Claude already running takes the link from the new process, which
+    // has no activation token to give it, so the window is raised here.
+    TaskWindows &windows = m_shell->tasks().taskWindows();
+    const std::vector<uint64_t> open = m_shell->tasks().windows(kClaudeDesktopId);
+    for (uint64_t window : open) {
+        const TaskWindow *client = windows.window(window);
+        if (client && client->hidden)
+            windows.setHidden(window, false);
+    }
+    if (!open.empty())
+        windows.activate(open.front());
+    return true;
 }
 
 void QuickSearch::copyText(const std::string &text)
