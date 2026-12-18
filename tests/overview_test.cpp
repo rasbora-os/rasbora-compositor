@@ -32,6 +32,7 @@
 #include "wm/dock_layout_manager.h"
 #include "wm/gestures/wm_gesture_handler.h"
 #include "wm/overview/overview_controller.h"
+#include "wm/show_desktop_controller.h"
 #include "wm/stacking.h"
 #include "wm/toplevel_event_handler.h"
 #include "wm/window.h"
@@ -145,11 +146,11 @@ protected:
         return surface;
     }
 
-    Window *makeWindow(const base::Rect &bounds)
+    Window *makeWindow(const base::Rect &bounds, const std::string &application = "app")
     {
         Window *window = manager.createWindow(makeSurface(bounds.size()),
                                               {.requestedSize = bounds.size(),
-                                               .applicationId = "app"});
+                                               .applicationId = application});
         window->setBounds(bounds);
         manager.activation()->activate(window);
         return window;
@@ -736,7 +737,7 @@ TEST_F(OverviewTest, ThreeFingersUpFollowAndDownLeave)
     };
 
     input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
-    swipe(10);
+    swipe(1);
     EXPECT_EQ(State::Hidden, overview->state());
     input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
 
@@ -784,6 +785,143 @@ TEST_F(OverviewTest, ThreeFingersUpFollowAndDownLeave)
     EXPECT_EQ(State::Exiting, overview->state());
     settle();
     EXPECT_EQ(State::Hidden, overview->state());
+    input.setGestureFilter(nullptr);
+}
+
+TEST_F(OverviewTest, ThreeFingersDownShowOnlyTheActiveApplicationsWindows)
+{
+    Window *first = makeWindow(base::Rect(0, 30, 600, 400), "editor");
+    Window *other = makeWindow(base::Rect(300, 100, 600, 400), "browser");
+    Window *second = makeWindow(base::Rect(100, 200, 600, 400), "editor");
+    ASSERT_EQ(second, active());
+    WmGestureHandler gestures(desks, {}, overview);
+    input.setGestureFilter(&gestures);
+    const auto swipe = [this](double mm) {
+        const base::PointF travel(0, mm / WmGestureHandler::kMmPerUnacceleratedUnit);
+        input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
+    };
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
+    for (int step = 0; step < 6; ++step) {
+        now += 10;
+        swipe(WmGestureHandler::kOverviewSwipeLengthMm * 0.2);
+    }
+    EXPECT_EQ(State::Entering, overview->state());
+    now += 20;
+    input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
+    settle();
+    ASSERT_EQ(State::Shown, overview->state());
+
+    EXPECT_TRUE(overview->isAppExpose());
+    EXPECT_EQ(2u, overview->items().size());
+    EXPECT_GE(indexOf(first), 0);
+    EXPECT_GE(indexOf(second), 0);
+    EXPECT_EQ(-1, indexOf(other));
+    EXPECT_TRUE(overview->bars().empty());
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
+    for (int step = 0; step < 3; ++step) {
+        now += 8;
+        swipe(WmGestureHandler::kOverviewSwipeLengthMm * 0.1);
+    }
+    input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
+    settle();
+    EXPECT_EQ(State::Hidden, overview->state());
+    EXPECT_FALSE(overview->isAppExpose());
+
+    ASSERT_TRUE(overview->enter());
+    settle();
+    EXPECT_EQ(3u, overview->items().size());
+    EXPECT_FALSE(overview->bars().empty());
+    input.setGestureFilter(nullptr);
+}
+
+TEST_F(OverviewTest, ASwipeDownWithNoActiveWindowDoesNothing)
+{
+    WmGestureHandler gestures(desks, {}, overview);
+    input.setGestureFilter(&gestures);
+    const base::PointF travel(0, 20 / WmGestureHandler::kMmPerUnacceleratedUnit);
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
+    input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
+    EXPECT_EQ(State::Hidden, overview->state());
+    input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
+    input.setGestureFilter(nullptr);
+}
+
+TEST_F(OverviewTest, FourFingerSwipesTakeTheSwipeWhenThatIsChosen)
+{
+    makeWindow(base::Rect(0, 30, 1000, 740));
+    WmGestureHandler gestures(desks, {}, overview);
+    gestures.setSwipeFingers(4);
+    input.setGestureFilter(&gestures);
+    const base::PointF travel(0, -WmGestureHandler::kOverviewSwipeLengthMm * 0.6
+                                      / WmGestureHandler::kMmPerUnacceleratedUnit);
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
+    input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
+    EXPECT_EQ(State::Hidden, overview->state());
+    input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 4);
+    input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
+    EXPECT_EQ(State::Entering, overview->state());
+    now += 100;
+    input.onPointerGestureEnd(at(now), input::GestureType::Swipe, false);
+    settle();
+    EXPECT_EQ(State::Shown, overview->state());
+    input.setGestureFilter(nullptr);
+}
+
+TEST_F(OverviewTest, FourFingersPinchedInOpenTheLaunchpadAndSpreadOutShowTheDesktop)
+{
+    makeWindow(base::Rect(0, 30, 1000, 740));
+    WmGestureHandler gestures(desks, {}, overview);
+    bool launchpad = false;
+    gestures.setShowDesktop(manager.showDesktop());
+    gestures.setPinchActions({
+            [&] { return launchpad; },
+            [&] { launchpad = true; },
+            [&] { launchpad = false; },
+    });
+    input.setGestureFilter(&gestures);
+    const auto pinch = [&](uint32_t fingers, double scale) {
+        input.onPointerGestureBegin(at(now), input::GestureType::Pinch, fingers);
+        input.onPointerGestureUpdate(at(now), input::GestureType::Pinch, {}, {}, scale, 0);
+        input.onPointerGestureEnd(at(now), input::GestureType::Pinch, false);
+    };
+
+    pinch(2, 0.5);
+    EXPECT_FALSE(launchpad);
+    pinch(4, 0.9);
+    EXPECT_FALSE(launchpad);
+    pinch(4, 0.5);
+    EXPECT_TRUE(launchpad);
+
+    pinch(4, 1.6);
+    EXPECT_FALSE(launchpad);
+    EXPECT_FALSE(manager.showDesktop()->isActive());
+
+    pinch(4, 1.6);
+    EXPECT_TRUE(manager.showDesktop()->isActive());
+    pinch(4, 0.5);
+    EXPECT_FALSE(manager.showDesktop()->isActive());
+    EXPECT_FALSE(launchpad);
+    input.setGestureFilter(nullptr);
+}
+
+TEST_F(OverviewTest, ACancelledPinchDoesNothing)
+{
+    makeWindow(base::Rect(0, 30, 1000, 740));
+    WmGestureHandler gestures(desks, {}, overview);
+    bool launchpad = false;
+    gestures.setPinchActions({{}, [&] { launchpad = true; }, {}});
+    input.setGestureFilter(&gestures);
+
+    input.onPointerGestureBegin(at(now), input::GestureType::Pinch, 4);
+    input.onPointerGestureUpdate(at(now), input::GestureType::Pinch, {}, {}, 0.4, 0);
+    input.onPointerGestureEnd(at(now), input::GestureType::Pinch, true);
+    EXPECT_FALSE(launchpad);
     input.setGestureFilter(nullptr);
 }
 

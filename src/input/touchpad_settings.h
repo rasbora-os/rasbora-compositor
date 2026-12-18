@@ -51,6 +51,9 @@ public:
 
     bool twoFingerSecondaryClick() const { return m_twoFingerSecondaryClick; }
 
+    // The fingers of the swipes that switch desks and show the overview: three or four.
+    int swipeFingers() const { return m_swipeFingers; }
+
     void setAvailable(bool available);
     void setSecondaryClickConfigurable(bool configurable);
 
@@ -63,6 +66,7 @@ public:
     void setPointerAcceleration(double value);
     void setScrollSpeed(double value);
     void setTwoFingerSecondaryClick(bool enabled);
+    void setSwipeFingers(int fingers);
 
     base::Signal<> availableChanged;
     base::Signal<> enabledChanged;
@@ -75,6 +79,7 @@ public:
     base::Signal<> scrollSpeedChanged;
     base::Signal<> secondaryClickConfigurableChanged;
     base::Signal<> twoFingerSecondaryClickChanged;
+    base::Signal<> swipeFingersChanged;
     base::Signal<> settingsChanged;
 
 private:
@@ -94,6 +99,7 @@ private:
     double m_scrollSpeed = kDefaultScrollSpeed;
     bool m_secondaryClickConfigurable = false;
     bool m_twoFingerSecondaryClick = true;
+    int m_swipeFingers = 3;
     std::unique_ptr<DBusExport> m_object;
 };
 

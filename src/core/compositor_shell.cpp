@@ -627,6 +627,7 @@ bool CompositorShell::init()
             for (const auto &output : m_backend->allOutputs())
                 output->warmUp();
         });
+        m_gestureHandler->setShowDesktop(m_windowManager.showDesktop());
         m_inputManager.setGestureFilter(m_gestureHandler.get());
     }
     if (!m_options.noDrm && !m_options.login)
@@ -790,6 +791,13 @@ void CompositorShell::initShell()
                                                        const std::vector<std::string> &command) {
             launcher->launchCommand(command, {}, {});
         };
+    }
+    if (m_gestureHandler) {
+        m_gestureHandler->setPinchActions({
+                [launchpadService] { return launchpadService->isShown(); },
+                [launchpadService] { launchpadService->show(); },
+                [launchpadService] { launchpadService->hide(); },
+        });
     }
     auto menuBar = std::make_unique<shell::MenuBar>(
             environment.bus, environment.bus ? base::dbus::Connection::system(mainLoop()) : nullptr,
@@ -1254,6 +1262,14 @@ bool CompositorShell::initDrm()
     m_inputBackend = backend::LibinputBackend::create(m_session.get(), &m_inputManager);
     if (!m_inputBackend)
         CF_WARNING(cfInput) << "Continuing without input devices";
+    else if (m_gestureHandler) {
+        input::TouchpadSettings &touchpad = m_inputBackend->touchpadSettings();
+        m_gestureHandler->setSwipeFingers(uint32_t(touchpad.swipeFingers()));
+        m_backendSubscriptions.push_back(touchpad.swipeFingersChanged.connect([this] {
+            m_gestureHandler->setSwipeFingers(
+                    uint32_t(m_inputBackend->touchpadSettings().swipeFingers()));
+        }));
+    }
 
     m_backendSubscriptions.push_back(m_session->activeChanged.connect([this](bool active) {
         CF_INFO(base::LogCategory::defaultCategory()) << "Compositor seat active" << active;

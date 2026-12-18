@@ -15,6 +15,7 @@
 #include "base/geometry.h"
 #include "wm/desks/desks_controller.h"
 #include "wm/overview/overview_controller.h"
+#include "wm/show_desktop_controller.h"
 
 namespace cutefish::wm {
 
@@ -35,10 +36,22 @@ WmGestureHandler::WmGestureHandler(DesksController *desks, std::function<bool()>
 {
 }
 
+void WmGestureHandler::setSwipeFingers(uint32_t fingers)
+{
+    m_swipeFingers = fingers == kLaxSwipeFingers ? kLaxSwipeFingers : kDeskSwitchFingers;
+}
+
 bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureType type,
                                     uint32_t fingers)
 {
-    if (type != input::GestureType::Swipe || fingers != kDeskSwitchFingers)
+    if (type == input::GestureType::Pinch && fingers == kPinchFingers) {
+        m_pinch = {};
+        m_pinch.active = true;
+        // Still claimed, so the client under the pointer does not get it either.
+        m_pinch.ignored = m_dragging && m_dragging();
+        return true;
+    }
+    if (type != input::GestureType::Swipe || fingers != m_swipeFingers)
         return false;
     m_scroll = {};
     m_scroll.timeMs = milliseconds(timestamp);
@@ -52,6 +65,10 @@ bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureTy
 void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
                                        const input::GestureUpdate &update)
 {
+    if (m_pinch.active) {
+        m_pinch.scale = update.scale;
+        return;
+    }
     if (m_scroll.ignored)
         return;
     const double previousTimeMs = std::exchange(m_scroll.timeMs, milliseconds(timestamp));
@@ -65,8 +82,7 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
         return;
     }
     if (m_scroll.verticalContinuousGestureStarted) {
-        m_overview->updateSwipe(-catchUp(delta.y()) / kOverviewSwipeLengthMm,
-                                milliseconds(timestamp));
+        m_overview->updateSwipe(overviewProgress(catchUp(delta.y())), milliseconds(timestamp));
         return;
     }
     const double x = std::abs(m_scroll.scrollX);
@@ -78,15 +94,21 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
         return;
     }
     if (y > x) {
-        if (!m_overview || !m_overview->startSwipe(/*upward=*/m_scroll.scrollY < 0)) {
+        const bool upward = m_scroll.scrollY < 0;
+        // With the overview away, a swipe down shows the active application's windows.
+        m_scroll.exposeStarted = m_overview && !upward
+                && m_overview->state() == OverviewController::State::Hidden;
+        const bool started = m_overview
+                && (m_scroll.exposeStarted ? m_overview->startAppExposeSwipe()
+                                           : m_overview->startSwipe(upward));
+        if (!started) {
             m_scroll.ignored = true;
             return;
         }
         m_scroll.verticalContinuousGestureStarted = true;
         m_scroll.owed = m_scroll.scrollY - delta.y();
         m_overview->updateSwipe(0, previousTimeMs);
-        m_overview->updateSwipe(-catchUp(delta.y()) / kOverviewSwipeLengthMm,
-                                milliseconds(timestamp));
+        m_overview->updateSwipe(overviewProgress(catchUp(delta.y())), milliseconds(timestamp));
         return;
     }
     if (m_overview && m_overview->isTransitioning())
@@ -100,6 +122,12 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
     m_desks->updateSwipeAnimation(0, previousTimeMs);
     m_desks->updateSwipeAnimation(catchUp(delta.x()) / kSwipeLengthPerDeskMm,
                                   milliseconds(timestamp));
+}
+
+double WmGestureHandler::overviewProgress(double deltaMm) const
+{
+    const double progress = deltaMm / kOverviewSwipeLengthMm;
+    return m_scroll.exposeStarted ? progress : -progress;
 }
 
 double WmGestureHandler::catchUp(double delta)
@@ -117,8 +145,41 @@ double WmGestureHandler::catchUp(double delta)
     return delta + madeUp(m_scroll.owedTravel) - before;
 }
 
-void WmGestureHandler::onGestureEnd(input::Timestamp timestamp, bool)
+void WmGestureHandler::pinchIn()
 {
+    if (m_overview && m_overview->isActive())
+        return;
+    if (m_showDesktop && m_showDesktop->isActive()) {
+        m_showDesktop->exit();
+        return;
+    }
+    if (m_pinchActions.showLaunchpad)
+        m_pinchActions.showLaunchpad();
+}
+
+void WmGestureHandler::spreadOut()
+{
+    if (m_pinchActions.launchpadShown && m_pinchActions.launchpadShown()) {
+        if (m_pinchActions.hideLaunchpad)
+            m_pinchActions.hideLaunchpad();
+        return;
+    }
+    if (m_showDesktop && !m_showDesktop->isActive() && !(m_overview && m_overview->isActive()))
+        m_showDesktop->enter();
+}
+
+void WmGestureHandler::onGestureEnd(input::Timestamp timestamp, bool cancelled)
+{
+    if (m_pinch.active) {
+        const PinchData pinch = std::exchange(m_pinch, {});
+        if (cancelled || pinch.ignored)
+            return;
+        if (pinch.scale <= kPinchInScale)
+            pinchIn();
+        else if (pinch.scale >= kSpreadOutScale)
+            spreadOut();
+        return;
+    }
     const bool horizontal = m_scroll.horizontalContinuousGestureStarted;
     const bool vertical = m_scroll.verticalContinuousGestureStarted;
     m_scroll = {};

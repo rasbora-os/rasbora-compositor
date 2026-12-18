@@ -33,6 +33,30 @@ TEST(TouchpadSettings, DefaultsFollowChromiumAndLibinput)
     EXPECT_DOUBLE_EQ(settings.scrollSpeed(), TouchpadSettings::kDefaultScrollSpeed);
     EXPECT_TRUE(settings.twoFingerSecondaryClick());
     EXPECT_FALSE(settings.secondaryClickConfigurable());
+    EXPECT_EQ(settings.swipeFingers(), 3);
+}
+
+TEST(TouchpadSettings, SwipeFingersAreThreeOrFourAndPersist)
+{
+    TemporaryDirectory directory;
+    ASSERT_TRUE(directory.isValid());
+    const std::string file = directory.filePath("compositor.conf");
+    int changes = 0;
+    {
+        TouchpadSettings settings(file);
+        auto subscription = settings.swipeFingersChanged.connect([&changes] { ++changes; });
+        settings.setSwipeFingers(2);
+        settings.setSwipeFingers(5);
+        settings.setSwipeFingers(3);
+        EXPECT_EQ(settings.swipeFingers(), 3);
+        EXPECT_EQ(changes, 0);
+        settings.setSwipeFingers(4);
+        settings.setSwipeFingers(4);
+        EXPECT_EQ(settings.swipeFingers(), 4);
+        EXPECT_EQ(changes, 1);
+    }
+    TouchpadSettings restored(file);
+    EXPECT_EQ(restored.swipeFingers(), 4);
 }
 
 TEST(TouchpadSettings, PersistsWithoutDevicesAndNotifiesOnlyOnChanges)
@@ -141,6 +165,7 @@ TEST(TouchpadSettings, DBusPropertiesMethodsAndServiceRestart)
         invoke("setPointerAcceleration", -0.6);
         invoke("setScrollSpeed", 1.25);
         invoke("setTwoFingerSecondaryClick", false);
+        invoke("setSwipeFingers", int32_t(4));
         EXPECT_EQ(proxy.property<bool>("enabled"), false);
         EXPECT_EQ(proxy.property<bool>("disableWithMouse"), true);
         EXPECT_EQ(proxy.property<bool>("disableWhileTyping"), false);
@@ -150,6 +175,7 @@ TEST(TouchpadSettings, DBusPropertiesMethodsAndServiceRestart)
         EXPECT_EQ(proxy.property<double>("pointerAcceleration"), -0.6);
         EXPECT_EQ(proxy.property<double>("scrollSpeed"), 1.25);
         EXPECT_EQ(proxy.property<bool>("twoFingerSecondaryClick"), false);
+        EXPECT_EQ(proxy.property<int32_t>("swipeFingers"), 4);
         settings.setAvailable(true);
         EXPECT_EQ(proxy.property<bool>("available"), true);
         settings.setSecondaryClickConfigurable(true);
