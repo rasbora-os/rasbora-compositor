@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 
@@ -80,6 +81,10 @@ public:
 
     // Deltas are in progress, 1 being the whole way in; times are steady-clock milliseconds.
     bool startSwipe(bool upward);
+    // A swipe down that shows only the windows of the active window's application, as App Exposé does
+    // on macOS; false when no window is active, or while the overview shows.
+    bool startAppExposeSwipe();
+    bool isAppExpose() const { return !m_exposeApplication.empty(); }
     void updateSwipe(double delta, double timeMs);
     void endSwipe(double timeMs);
 
@@ -185,6 +190,8 @@ private:
 
     int m_hovered = -1;
     Window *m_swipeTarget = nullptr;
+    // The application whose windows are all that is shown; empty for every window.
+    std::string m_exposeApplication;
     int m_selected = -1;
     Hit m_barHover;
     std::optional<Press> m_press;

@@ -153,6 +153,9 @@ void OverviewController::buildBars()
     const bool canAdd = desks->canCreateDesks();
     m_bars.clear();
     m_barDesks.clear();
+    // One application's windows are on this desk alone, so the desks have no bar.
+    if (isAppExpose())
+        return;
     for (const auto &output : m_manager->outputAreas()) {
         const base::Rect work = output.workArea.isEmpty() ? output.bounds : output.workArea;
         const int top = output.bounds.top();
@@ -274,7 +277,7 @@ void OverviewController::rebuild(bool animate, bool keepPlaces)
     const std::vector<Window *> &windows = m_manager->windows();
     std::vector<Window *> roots;
     for (Window *window : windows) {
-        if (isOverviewWindow(window))
+        if (isOverviewWindow(window) && (!isAppExpose() || window->applicationId() == m_exposeApplication))
             roots.push_back(window);
     }
 
@@ -565,6 +568,7 @@ void OverviewController::finish()
     m_barDesks.clear();
     m_hovered = m_selected = m_dragged = -1;
     m_swipeTarget = nullptr;
+    m_exposeApplication.clear();
     m_press.reset();
     m_deskDrag.reset();
     m_buttons.clear();
@@ -678,6 +682,27 @@ bool OverviewController::startSwipe(bool upward)
     m_state = State::Entering;
     m_node->startTracking();
     return true;
+}
+
+bool OverviewController::startAppExposeSwipe()
+{
+    if (m_state != State::Hidden || !m_node)
+        return false;
+    const Window *active = m_manager->activation()->activeWindow();
+    if (!active || active->applicationId().empty())
+        return false;
+    // The active window may be one the overview leaves out, such as the dock's.
+    const std::string application = active->applicationId();
+    const std::vector<Window *> &windows = m_manager->windows();
+    if (std::none_of(windows.begin(), windows.end(), [&](Window *window) {
+            return isOverviewWindow(window) && window->applicationId() == application;
+        }))
+        return false;
+    m_exposeApplication = application;
+    if (startSwipe(/*upward=*/true))
+        return true;
+    m_exposeApplication.clear();
+    return false;
 }
 
 void OverviewController::updateSwipe(double delta, double timeMs)

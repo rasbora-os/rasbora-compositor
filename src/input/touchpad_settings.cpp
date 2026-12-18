@@ -30,6 +30,8 @@ TouchpadSettings::TouchpadSettings(const std::string &settingsFile)
     m_tapDragging = flag("tapDragging", m_tapDragging);
     m_naturalScroll = flag("naturalScroll", m_naturalScroll);
     m_twoFingerSecondaryClick = flag("twoFingerSecondaryClick", m_twoFingerSecondaryClick);
+    const int fingers = m_settings.intValue(group + std::string("swipeFingers"), m_swipeFingers);
+    m_swipeFingers = fingers == 4 ? 4 : 3;
     const double speed = m_settings.doubleValue("Touchpad/pointerAcceleration", NAN);
     if (std::isfinite(speed))
         m_pointerAcceleration = std::clamp(speed, -1.0, 1.0);
@@ -62,6 +64,7 @@ bool TouchpadSettings::registerService()
     object.addProperty("secondaryClickConfigurable",
                        [this] { return m_secondaryClickConfigurable; });
     object.addProperty("twoFingerSecondaryClick", [this] { return m_twoFingerSecondaryClick; });
+    object.addProperty("swipeFingers", [this] { return int32_t(m_swipeFingers); });
     object.addMethod("setEnabled", [this](bool enabled) { setEnabled(enabled); },
                      base::dbus::ArgumentNames{{"enabled"}, {}});
     object.addMethod("setDisableWithMouse", [this](bool enabled) { setDisableWithMouse(enabled); },
@@ -83,12 +86,14 @@ bool TouchpadSettings::registerService()
     object.addMethod("setTwoFingerSecondaryClick",
                      [this](bool enabled) { setTwoFingerSecondaryClick(enabled); },
                      base::dbus::ArgumentNames{{"enabled"}, {}});
+    object.addMethod("setSwipeFingers", [this](int32_t fingers) { setSwipeFingers(fingers); },
+                     base::dbus::ArgumentNames{{"fingers"}, {}});
     for (const char *member :
          {"availableChanged", "enabledChanged", "disableWithMouseChanged",
           "disableWhileTypingChanged", "tapToClickChanged", "tapDraggingChanged",
           "naturalScrollChanged", "pointerAccelerationChanged", "scrollSpeedChanged",
           "secondaryClickConfigurableChanged", "twoFingerSecondaryClickChanged",
-          "settingsChanged"})
+          "swipeFingersChanged", "settingsChanged"})
         object.addSignal(member, "");
     if (!exported->publish("touchpad settings"))
         return false;
@@ -213,5 +218,16 @@ void TouchpadSettings::setTwoFingerSecondaryClick(bool enabled)
     m_twoFingerSecondaryClick = enabled;
     save("twoFingerSecondaryClick", enabled);
     notify(twoFingerSecondaryClickChanged, "twoFingerSecondaryClickChanged");
+}
+
+void TouchpadSettings::setSwipeFingers(int fingers)
+{
+    if (fingers != 3 && fingers != 4)
+        return;
+    if (m_swipeFingers == fingers)
+        return;
+    m_swipeFingers = fingers;
+    save("swipeFingers", fingers);
+    notify(swipeFingersChanged, "swipeFingersChanged");
 }
 } // namespace cutefish::input
