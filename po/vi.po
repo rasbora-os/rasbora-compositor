@@ -754,3 +754,7 @@ msgstr "Chụp hoặc quay màn hình, một cửa sổ hoặc một vùng đã 
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "chụp màn hình;quay màn hình;chụp;quay;screenshot;screen recording;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr "Không thể tiếp tục cuộc trò chuyện. Nhấn Enter để đóng cửa sổ này."

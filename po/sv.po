@@ -770,3 +770,7 @@ msgstr "Fånga eller spela in skärmen, ett fönster eller en vald del"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "skärmbild;skärminspelning;skärmbild;spela in;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""

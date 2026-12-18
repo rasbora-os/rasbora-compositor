@@ -2,11 +2,15 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <sys/wait.h>
 
 #include <gtest/gtest.h>
 #include <sqlite3.h>
@@ -416,4 +420,68 @@ TEST(AgentOpenCode, RecognisesItsSessionIds)
     EXPECT_FALSE(shell::isOpenCodeSessionId("d78e38358ffe"));
     EXPECT_FALSE(shell::isOpenCodeSessionId("ses_a; rm -rf ~"));
     EXPECT_FALSE(shell::isOpenCodeSessionId("ses_a b"));
+}
+
+namespace {
+
+// Runs the command with stdin given and returns what it printed and its exit status.
+std::pair<std::string, int> run(const std::vector<std::string> &command, const std::string &input)
+{
+    std::string line;
+    for (const std::string &argument : command) {
+        std::string quoted = "'";
+        for (char c : argument)
+            quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        line += quoted + "' ";
+    }
+    line = "printf '" + input + "' | " + line + "2>&1";
+    FILE *pipe = popen(line.c_str(), "r");
+    std::string output;
+    char buffer[256];
+    while (pipe && fgets(buffer, sizeof buffer, pipe))
+        output += buffer;
+    const int status = pipe ? pclose(pipe) : -1;
+    return {output, WIFEXITED(status) ? WEXITSTATUS(status) : -1};
+}
+
+} // namespace
+
+TEST(AgentResume, RunsEachAgentThroughTheLoginShell)
+{
+    const auto claude = shell::resumeCommand(Agent::ClaudeCode, "0a1b2c3d-0000-4000-8000-00000000abcd", "/bin/bash",
+                                             "failed");
+    ASSERT_EQ(claude.size(), 7u);
+    EXPECT_EQ(claude[0], "/bin/sh");
+    EXPECT_EQ(claude[4], "/bin/bash");
+    EXPECT_EQ(claude[5], "claude --resume 0a1b2c3d-0000-4000-8000-00000000abcd");
+    EXPECT_EQ(claude[6], "failed");
+    EXPECT_EQ(shell::resumeCommand(Agent::Codex, "0a1b2c3d", "/bin/zsh", "failed")[5], "codex resume 0a1b2c3d");
+    EXPECT_EQ(shell::resumeCommand(Agent::OpenCode, "ses_3f2a9cDe", "/bin/zsh", "failed")[5],
+              "opencode --session ses_3f2a9cDe");
+}
+
+TEST(AgentResume, RefusesIdsThatCouldRunSomethingElse)
+{
+    EXPECT_TRUE(shell::resumeCommand(Agent::ClaudeCode, "", "/bin/bash", "failed").empty());
+    EXPECT_TRUE(shell::resumeCommand(Agent::ClaudeCode, "abc; rm -rf ~", "/bin/bash", "failed").empty());
+    EXPECT_TRUE(shell::resumeCommand(Agent::Codex, "$(id)", "/bin/bash", "failed").empty());
+    EXPECT_TRUE(shell::resumeCommand(Agent::OpenCode, "ses_a b", "/bin/bash", "failed").empty());
+}
+
+TEST(AgentResume, AFailedResumeWaitsWithItsMessageAndASuccessfulOneDoesNot)
+{
+    // /bin/sh stands in for the login shell, and `true` and `false` for the agent.
+    auto command = shell::resumeCommand(Agent::Codex, "0a1b", "/bin/sh", "Could not resume");
+    ASSERT_FALSE(command.empty());
+
+    command[5] = "echo agent output; false";
+    const auto [failed, failedStatus] = run(command, "\\n");
+    EXPECT_NE(failed.find("agent output"), std::string::npos);
+    EXPECT_NE(failed.find("Could not resume"), std::string::npos);
+    EXPECT_EQ(failedStatus, 0);
+
+    command[5] = "echo agent output; true";
+    const auto [succeeded, succeededStatus] = run(command, "");
+    EXPECT_EQ(succeeded.find("Could not resume"), std::string::npos);
+    EXPECT_EQ(succeededStatus, 0);
 }

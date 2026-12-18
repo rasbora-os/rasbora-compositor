@@ -790,3 +790,7 @@ msgstr "التقاط الشاشة أو تسجيلها، أو نافذة، أو �
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "لقطة شاشة;تسجيل الشاشة;التقاط;تسجيل;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""

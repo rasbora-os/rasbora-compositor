@@ -27,6 +27,13 @@ struct AgentMessage {
 // The agent as its program is called.
 std::string agentName(Agent agent);
 
+// What a terminal runs to resume the session `id`: the agent through the
+// person's login shell, which finds it on their path, then `failure` and a wait
+// for Enter when it ends with an error, so the window does not just vanish.
+// Empty for an id the agent would not have written.
+std::vector<std::string> resumeCommand(Agent agent, const std::string &id, const std::string &shell,
+                                       const std::string &failure);
+
 // A message with its folded text for the search.
 AgentMessage agentMessage(std::string text);
 

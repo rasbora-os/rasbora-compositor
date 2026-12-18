@@ -754,3 +754,7 @@ msgstr "Tangkap atau rakam skrin, tetingkap atau bahagian yang dipilih"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "tangkapan skrin;rakaman skrin;tangkap;rakam;screenshot;screen recording;capture;record;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""

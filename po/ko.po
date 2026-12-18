@@ -754,3 +754,7 @@ msgstr "화면, 창 또는 선택한 부분을 캡처하거나 기록합니다"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "스크린샷;화면 기록;캡처;녹화;screenshot;screen recording;capture;record;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""

@@ -754,3 +754,7 @@ msgstr "擷取或錄製螢幕、視窗或所選部分"
 #: data/cutefish-screenshot.desktop
 msgid "screenshot;screen recording;capture;record;"
 msgstr "screenshot;screen recording;capture;record;截圖;螢幕截圖;螢幕錄影;擷取;錄製;"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""

@@ -773,3 +773,7 @@ msgstr "Yleisnäkymä"
 #: data/cutefish-overview.desktop
 msgid "See all open windows and desktops at once"
 msgstr "Näytä kaikki avoimet ikkunat ja työpöydät kerralla"
+
+#: src/shell/quicksearch/quick_search.cpp
+msgid "The conversation could not be resumed. Press Enter to close this window."
+msgstr ""
