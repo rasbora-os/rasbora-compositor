@@ -40,6 +40,7 @@ class WidgetLayout
 public:
     explicit WidgetLayout(std::string path);
 
+    const std::string &path() const { return m_path; }
     const std::vector<PlacedWidget> &widgets() const { return m_widgets; }
     const PlacedWidget *widget(int id) const;
 

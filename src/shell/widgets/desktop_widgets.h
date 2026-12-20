@@ -15,6 +15,7 @@
 #include "base/signal.h"
 #include "base/timer.h"
 #include "shell/shell.h"
+#include "shell/widgets/folder_chooser.h"
 #include "shell/widgets/photo_library.h"
 #include "shell/widgets/system_stats.h"
 #include "shell/widgets/widget_batteries.h"
@@ -46,6 +47,7 @@ public:
         std::unique_ptr<BatterySource> batteries;
         std::unique_ptr<SystemStats> stats;
         std::unique_ptr<PhotoLibrary> photos;
+        std::unique_ptr<FolderChooser> folderChooser;
         std::function<std::chrono::system_clock::time_point()> clock;
     };
 
@@ -62,6 +64,7 @@ public:
     WidgetFrame *frame(int id) const;
     ShellWindow *galleryWindow() const { return m_galleryWindow.get(); }
     WidgetGallery *gallery() const { return m_gallery; }
+    PhotoLibrary *photos() const { return m_photos.get(); }
 
     bool isEditing() const { return m_editing; }
     void edit();
@@ -93,6 +96,8 @@ private:
     bool needsStats() const;
     bool shows(WidgetKind kind) const;
     void openPhoto();
+    void choosePhotoFolder();
+    void setPhotoFolder(const std::string &folder);
     Item *item(int id) const;
 
     Shell *m_shell;
@@ -100,6 +105,10 @@ private:
     std::unique_ptr<BatterySource> m_batteries;
     std::unique_ptr<SystemStats> m_stats;
     std::unique_ptr<PhotoLibrary> m_photos;
+    std::unique_ptr<FolderChooser> m_folderChooser;
+    std::string m_settingsPath;
+    // Where the library looks unless the user chose another folder.
+    std::string m_defaultPhotoFolder;
     std::function<std::chrono::system_clock::time_point()> m_clock;
     WidgetData m_data;
     std::vector<std::unique_ptr<Item>> m_items;

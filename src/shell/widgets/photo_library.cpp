@@ -36,6 +36,21 @@ PhotoLibrary::PhotoLibrary(std::string folder, uint32_t seed)
 {
 }
 
+void PhotoLibrary::setFolder(std::string folder)
+{
+    if (m_folder == folder)
+        return;
+    m_folder = std::move(folder);
+    m_load.cancel();
+    m_paths.clear();
+    m_scanned = false;
+    m_image = {};
+    m_shownPath.clear();
+    if (m_active)
+        scan();
+    changed();
+}
+
 void PhotoLibrary::setActive(bool active)
 {
     if (m_active == active)

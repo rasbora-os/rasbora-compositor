@@ -11,6 +11,7 @@
 #include "base/i18n.h"
 #include "base/logging.h"
 #include "base/region.h"
+#include "base/settings.h"
 #include "input/seat.h"
 #include "shell/common/app_launcher.h"
 #include "shell/common/applications.h"
@@ -39,6 +40,7 @@ static constexpr auto kClockTick = std::chrono::seconds(1);
 static constexpr auto kSlowTick = std::chrono::seconds(30);
 static constexpr auto kStatsTick = std::chrono::seconds(2);
 static constexpr auto kPhotoTick = std::chrono::minutes(15);
+static constexpr const char *kPhotoFolderKey = "Photos/Folder";
 // Between the gallery and the bottom of the work area.
 static constexpr int kGalleryMargin = 24;
 
@@ -62,6 +64,8 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
     , m_batteries(std::move(sources.batteries))
     , m_stats(std::move(sources.stats))
     , m_photos(std::move(sources.photos))
+    , m_folderChooser(std::move(sources.folderChooser))
+    , m_settingsPath(m_layout->path())
     , m_clock(sources.clock ? std::move(sources.clock) : [] { return std::chrono::system_clock::now(); })
 {
     m_data.now = m_clock();
@@ -80,6 +84,10 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
         }));
     }
     if (m_photos) {
+        m_defaultPhotoFolder = m_photos->folder();
+        const std::string chosen = base::Settings(m_settingsPath).stringValue(kPhotoFolderKey);
+        if (!chosen.empty())
+            m_photos->setFolder(chosen);
         m_subscriptions.push_back(m_photos->changed.connect([this] {
             refresh(WidgetKind::Photos);
             if (m_gallery && m_gallery->selectedKind() == WidgetKind::Photos)
@@ -376,6 +384,31 @@ void DesktopWidgets::openPhoto()
     m_shell->launcher().launchCommand({"xdg-open", m_photos->path()}, m_photos->folder(), {});
 }
 
+void DesktopWidgets::choosePhotoFolder()
+{
+    if (!m_photos || !m_folderChooser)
+        return;
+    m_folderChooser->choose(tr("Choose a Folder of Photos"), m_photos->folder(),
+                            [this](std::optional<std::string> folder) {
+                                if (folder)
+                                    setPhotoFolder(*folder);
+                            });
+}
+
+void DesktopWidgets::setPhotoFolder(const std::string &folder)
+{
+    if (!m_photos)
+        return;
+    base::Settings settings(m_settingsPath);
+    if (folder == m_defaultPhotoFolder)
+        settings.remove(kPhotoFolderKey);
+    else
+        settings.setValue(kPhotoFolderKey, folder);
+    settings.sync();
+    m_photos->setFolder(folder);
+    m_photoTimer.start(kPhotoTick);
+}
+
 void DesktopWidgets::showMenu(Item &item, ui::PointF position)
 {
     if (m_menu)
@@ -384,12 +417,18 @@ void DesktopWidgets::showMenu(Item &item, ui::PointF position)
     const int id = item.id;
     if (!m_editing)
         m_menu->addItem(tr("Edit Widgets…"), [this] { edit(); });
-    if (item.kind == WidgetKind::Photos && m_photos && !m_photos->isEmpty()) {
-        m_menu->addItem(tr("Show Next Photo"), [this] {
-            m_photos->next();
-            // A picture chosen by hand stays its full time.
-            m_photoTimer.start(kPhotoTick);
-        });
+    if (item.kind == WidgetKind::Photos && m_photos) {
+        if (!m_photos->isEmpty()) {
+            m_menu->addItem(tr("Show Next Photo"), [this] {
+                m_photos->next();
+                // A picture chosen by hand stays its full time.
+                m_photoTimer.start(kPhotoTick);
+            });
+        }
+        if (m_folderChooser)
+            m_menu->addItem(tr("Choose Folder…"), [this] { choosePhotoFolder(); });
+        if (m_photos->folder() != m_defaultPhotoFolder)
+            m_menu->addItem(tr("Use the Pictures Folder"), [this] { setPhotoFolder(m_defaultPhotoFolder); });
     }
     m_menu->addItem(tr("Remove Widget"), [this, id] { m_layout->remove(id); });
     const base::Rect window = item.window->geometry();

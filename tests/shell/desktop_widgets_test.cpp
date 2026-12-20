@@ -21,6 +21,7 @@
 #include "shell/shell.h"
 #include "shell/shell_window.h"
 #include "shell/widgets/desktop_widgets.h"
+#include "shell/widgets/photo_library.h"
 #include "shell/widgets/widget_frame.h"
 #include "shell/widgets/widget_gallery.h"
 #include "shell/widgets/widget_layout.h"
@@ -248,4 +249,18 @@ TEST_F(DesktopWidgetsTest, EditModeAddsFromTheGalleryAndRemovesWithTheBadge)
     EXPECT_FALSE(widgets->isEditing());
     EXPECT_FALSE(widgets->galleryWindow()->isShown());
     EXPECT_FALSE(widgets->frame(widget(0).id)->isEditing());
+}
+
+TEST_F(DesktopWidgetsTest, PhotosComeFromTheFolderTheUserChose)
+{
+    const std::string path = directory.filePath("photos-widgets.conf");
+    {
+        base::Settings settings(path);
+        settings.setValue("Photos/Folder", directory.filePath("Trips"));
+        settings.sync();
+    }
+    shell::DesktopWidgets::Sources sources;
+    sources.photos = std::make_unique<shell::PhotoLibrary>(directory.filePath("Pictures"));
+    auto *chosen = shell->addComponent(std::make_unique<shell::DesktopWidgets>(shell.get(), path, std::move(sources)));
+    EXPECT_EQ(chosen->photos()->folder(), directory.filePath("Trips"));
 }

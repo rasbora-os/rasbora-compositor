@@ -814,6 +814,7 @@ void CompositorShell::initShell()
     widgetSources.stats = std::make_unique<shell::SystemStats>();
     widgetSources.photos =
             std::make_unique<shell::PhotoLibrary>(base::paths::userDirectory(base::paths::UserDirectory::Pictures));
+    widgetSources.folderChooser = std::make_unique<shell::FileManagerFolderChooser>(environment.bus);
     auto *widgets = m_shell->addComponent(std::make_unique<shell::DesktopWidgets>(
             m_shell.get(), preferencesFile("widgets"), std::move(widgetSources)));
     widgets->setTwentyFourHour(menuBarService->twentyFourTime());

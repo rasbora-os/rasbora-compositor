@@ -30,6 +30,8 @@ public:
     explicit PhotoLibrary(std::string folder, uint32_t seed = std::random_device {}());
 
     const std::string &folder() const { return m_folder; }
+    // Read at once when active, its first picture replacing the one shown.
+    void setFolder(std::string folder);
 
     // Inactive, it reads nothing and lets its picture go.
     void setActive(bool active);

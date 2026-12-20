@@ -11,6 +11,8 @@
 
 #include "base/dbus_types.h"
 #include "loop_test_util.h"
+#include "base/json.h"
+#include "shell/widgets/folder_chooser.h"
 #include "shell/widgets/photo_library.h"
 #include "shell/widgets/system_stats.h"
 #include "shell/widgets/widget_batteries.h"
@@ -340,4 +342,41 @@ TEST(PhotoLibraryTest, AnEmptyFolderSaysSo)
     ASSERT_TRUE(test::runUntil([&] { return library.isScanned(); }));
     EXPECT_TRUE(library.isEmpty());
     EXPECT_TRUE(library.image().isNull());
+}
+
+TEST(PhotoLibraryTest, AnotherFolderReplacesThePicture)
+{
+    test::TemporaryDirectory directory;
+    const std::filesystem::path root = directory.path();
+    std::filesystem::create_directories(root / "trips");
+    ASSERT_TRUE(filled(10, 10, ui::Color(200, 0, 0)).savePng((root / "red.png").string()));
+    ASSERT_TRUE(filled(10, 10, ui::Color(0, 0, 200)).savePng((root / "trips/blue.png").string()));
+
+    PhotoLibrary library((root / "missing").string(), 7);
+    library.setActive(true);
+    ASSERT_TRUE(test::runUntil([&] { return library.isScanned(); }));
+    EXPECT_TRUE(library.isEmpty());
+
+    library.setFolder((root / "trips").string());
+    EXPECT_TRUE(library.image().isNull());
+    ASSERT_TRUE(test::runUntil([&] { return !library.image().isNull(); }));
+    EXPECT_EQ(library.path(), (root / "trips/blue.png").string());
+}
+
+TEST(FolderChooserTest, AsksTheFileManagerForOneFolderAndReadsItsAnswer)
+{
+    using shell::FileManagerFolderChooser;
+    const std::optional<base::json::Value> request =
+            base::json::Value::parse(FileManagerFolderChooser::request("Choose", "/home/me/Pictures"));
+    ASSERT_TRUE(request);
+    EXPECT_EQ((*request)["mode"].toString(), "OpenFile");
+    EXPECT_TRUE((*request)["directory"].toBool());
+    EXPECT_EQ((*request)["title"].toString(), "Choose");
+    EXPECT_EQ((*request)["current_folder"].toString(), "/home/me/Pictures");
+
+    EXPECT_EQ(FileManagerFolderChooser::folderOf(R"({"response":0,"uris":["file:///home/me/My%20Trips"]})"),
+              std::optional<std::string>("/home/me/My Trips"));
+    EXPECT_FALSE(FileManagerFolderChooser::folderOf(R"({"response":1})"));
+    EXPECT_FALSE(FileManagerFolderChooser::folderOf(R"({"response":0,"uris":[]})"));
+    EXPECT_FALSE(FileManagerFolderChooser::folderOf("not json"));
 }
