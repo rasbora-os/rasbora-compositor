@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include <chrono>
+#include <filesystem>
 #include <unistd.h>
 
 #include <linux/input-event-codes.h>
@@ -10,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "base/desktop_entry.h"
+#include "base/settings.h"
 #include "clipboard/selection.h"
 #include "compositor/compositor.h"
 #include "compositor/surface.h"
@@ -23,6 +25,7 @@
 #include "shell/quicksearch/quick_search.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
+#include "shell/quicksearch/resume_choice_view.h"
 #include "shell/quicksearch/settings_pages.h"
 #include "shell/shell.h"
 #include "shell/shell_input.h"
@@ -90,6 +93,7 @@ protected:
     int menuBar = 0;
     wm::Window *application = nullptr;
     shell::QuickSearch *search = nullptr;
+    test::FakeApplications *applications = nullptr;
     std::vector<std::string> launched;
     std::vector<std::string> resumed;
     std::vector<std::string> opened;
@@ -110,6 +114,7 @@ protected:
         applications->addSimple("firefox", "Firefox", "firefox");
         applications->addSimple("files", "Files", "system-file-manager");
         applications->scan();
+        this->applications = applications.get();
         shell->setApplications(std::move(applications));
         application = openApplication(base::Rect(100, 100, 400, 300));
 
@@ -124,6 +129,7 @@ protected:
                 directory.filePath("quicksearch.conf")});
         search = shell->addComponent(
                 std::make_unique<shell::QuickSearch>(shell.get(), std::move(pages), std::move(history)));
+        search->setHome(directory.filePath("home"));
         search->model().actions.launchApplication = [this](const base::DesktopEntry &entry) {
             launched.push_back(entry.id);
         };
@@ -309,6 +315,58 @@ TEST_F(QuickSearchWindowTest, ResumesAgentConversations)
     key(KEY_ENTER);
     EXPECT_FALSE(search->isOpen());
     EXPECT_EQ(std::vector<std::string> {"5f0c9d1e-0000-4000-8000-000000000003 in /home/me/zoo"}, resumed);
+}
+
+TEST_F(QuickSearchWindowTest, AsksWhereToResumeWhenTheAppAndTheCommandAreBoth)
+{
+    applications->addSimple("com.anthropic.Claude", "Claude", "claude");
+    ASSERT_TRUE(directory.write("home/.local/bin/claude", "#!/bin/sh\n"));
+    std::filesystem::permissions(directory.filePath("home/.local/bin/claude"), std::filesystem::perms::owner_all);
+    const auto findConversation = [this] {
+        open();
+        ASSERT_TRUE(test::runUntil([this] { return !search->agentHistory().isRefreshing(); }));
+        type({KEY_Z, KEY_E, KEY_B});
+        ASSERT_TRUE(test::runUntil([this] { return search->model().count() == 1; }));
+    };
+
+    findConversation();
+    key(KEY_ENTER);
+    frame();
+    EXPECT_TRUE(search->isOpen());
+    EXPECT_TRUE(view()->isAsking());
+    EXPECT_TRUE(resumed.empty());
+    EXPECT_EQ(QuickSearchView::kPadding * 3 + QuickSearchView::kHeaderHeight + 1
+                      + shell::ResumeChoiceView::kRows * QuickSearchView::kRowHeight,
+              bounds().height());
+    EXPECT_EQ(0, view()->resumeChoice()->current());
+
+    key(KEY_ESC);
+    EXPECT_FALSE(view()->isAsking());
+    EXPECT_TRUE(search->isOpen());
+    EXPECT_EQ("zeb", view()->field()->text());
+
+    key(KEY_ENTER);
+    key(KEY_DOWN);
+    key(KEY_SPACE);
+    EXPECT_EQ(1, view()->resumeChoice()->current());
+    EXPECT_TRUE(view()->resumeChoice()->remembers());
+    key(KEY_ENTER);
+    EXPECT_FALSE(search->isOpen());
+    EXPECT_EQ(std::vector<std::string> {"5f0c9d1e-0000-4000-8000-000000000003 in /home/me/zoo"}, resumed);
+    EXPECT_EQ("terminal", base::Settings(directory.filePath("quicksearch.conf"))
+                                  .stringValue(shell::resumeTargetKey(shell::Agent::ClaudeCode)));
+
+    findConversation();
+    key(KEY_ENTER);
+    EXPECT_FALSE(search->isOpen());
+    EXPECT_EQ(2u, resumed.size());
+
+    findConversation();
+    input.onKey(at(++ms), KEY_LEFTSHIFT, true);
+    key(KEY_ENTER);
+    input.onKey(at(++ms), KEY_LEFTSHIFT, false);
+    EXPECT_TRUE(view()->isAsking());
+    EXPECT_FALSE(view()->resumeChoice()->remembers());
 }
 
 TEST_F(QuickSearchWindowTest, ReturnCopiesTheCalculation)

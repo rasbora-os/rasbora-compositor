@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "base/dbus.h"
+#include "base/settings.h"
 #include "base/desktop_entry.h"
 #include "base/logging.h"
 #include "clipboard/selection.h"
@@ -21,8 +22,6 @@
 #include "shell/common/task_windows.h"
 #include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/agent_opencode.h"
-#include "shell/quicksearch/agent_resume.h"
-#include "shell/quicksearch/quick_search_model.h"
 #include "shell/quicksearch/quick_search_view.h"
 #include "shell/quicksearch/settings_pages.h"
 #include "shell/shell_data.h"
@@ -43,6 +42,8 @@ QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPa
     , m_agentHistory(std::move(agentHistory))
     , m_model(std::make_unique<QuickSearchModel>(shell->applications(), *m_settingsPages, m_agentHistory.get()))
 {
+    const struct passwd *user = getpwuid(getuid());
+    m_home = user && user->pw_dir ? user->pw_dir : std::string();
     m_model->actions.launchApplication = [this](const base::DesktopEntry &entry) {
         if (entry.bundle && entry.exec.empty())
             ApplicationLauncher::openInFileManager(entry.path);
@@ -61,7 +62,8 @@ QuickSearch::QuickSearch(Shell *shell, std::unique_ptr<SettingsPages> settingsPa
     auto view = std::make_unique<QuickSearchView>(*m_model);
     m_view = view.get();
     m_view->onCloseRequested = [this] { close(); };
-    m_view->onActivated = [this](int row) { activate(row); };
+    m_view->onActivated = [this](int row, bool choose) { activate(row, choose); };
+    m_view->onResumeChosen = [this](ResumeTarget target, bool remember) { resumeChosen(target, remember); };
     m_view->onHeightChanged = [this] {
         if (isOpen())
             place();
@@ -181,11 +183,41 @@ void QuickSearch::toggle()
         open();
 }
 
-void QuickSearch::activate(int row)
+void QuickSearch::activate(int row, bool choose)
 {
+    if (row >= 0 && row < m_model->count()) {
+        const QuickSearchResult &result = m_model->results()[size_t(row)];
+        if (result.kind == QuickSearchResult::Kind::Conversation) {
+            const DesktopEntryPtr app = m_shell->applications().byId(agentAppId(result.agent));
+            const std::string remembered = choose ? std::string()
+                                                  : base::Settings(m_agentHistory->paths().settings)
+                                                            .stringValue(resumeTargetKey(result.agent));
+            m_resumeTarget = resumeTarget(app && !app->exec.empty(), hasAgentCommand(result.agent, m_home),
+                                          remembered);
+            if (m_resumeTarget == ResumeTarget::Ask) {
+                m_asked = result;
+                m_view->askResumeTarget(app->name, app->icon);
+                return;
+            }
+        }
+    }
     // The keyboard goes back before what starts takes it.
     close();
     m_model->activate(row);
+}
+
+void QuickSearch::resumeChosen(ResumeTarget target, bool remember)
+{
+    if (remember) {
+        base::Settings settings(m_agentHistory->paths().settings);
+        settings.setValue(resumeTargetKey(m_asked.agent), resumeTargetName(target));
+        settings.sync();
+    }
+    m_resumeTarget = target;
+    const QuickSearchResult asked = m_asked;
+    close();
+    if (m_model->actions.resumeConversation)
+        m_model->actions.resumeConversation(asked.agent, asked.target, asked.directory);
 }
 
 void QuickSearch::resumeConversation(Agent agent, const std::string &id, const std::string &directory)
@@ -198,10 +230,10 @@ void QuickSearch::resumeConversation(Agent agent, const std::string &id, const s
         CF_WARNING(cfQuickSearch) << "Not resuming a conversation with the id" << id;
         return;
     }
-    const struct passwd *user = getpwuid(getuid());
-    const std::string home = user && user->pw_dir ? user->pw_dir : std::string();
-    if (agent == Agent::ClaudeCode && !hasClaudeCode(home) && openInClaudeDesktop(id))
+    if (m_resumeTarget == ResumeTarget::App) {
+        openInApp(agent, id);
         return;
+    }
     std::string command;
     switch (agent) {
     case Agent::ClaudeCode:
@@ -216,21 +248,23 @@ void QuickSearch::resumeConversation(Agent agent, const std::string &id, const s
     }
     // A login shell finds the agent where the person's profile puts it on
     // the path, such as ~/.local/bin.
+    const struct passwd *user = getpwuid(getuid());
     const std::string shell = user && user->pw_shell && *user->pw_shell ? user->pw_shell : "/bin/sh";
     m_shell->launcher().launchCommand({"cutefish-terminal", "--workdir", directory, "-e", shell, "-l", "-c", command},
                                       directory, "cutefish-terminal");
 }
 
-bool QuickSearch::openInClaudeDesktop(const std::string &id)
+void QuickSearch::openInApp(Agent agent, const std::string &id)
 {
-    const DesktopEntryPtr entry = m_shell->applications().byId(kClaudeDesktopId);
+    const std::string appId = agentAppId(agent);
+    const DesktopEntryPtr entry = m_shell->applications().byId(appId);
     if (!entry || entry->exec.empty())
-        return false;
-    m_shell->launcher().launch(*entry, {claudeDesktopResumeLink(id)});
-    // A Claude already running takes the link from the new process, which
-    // has no activation token to give it, so the window is raised here.
+        return;
+    m_shell->launcher().launch(*entry, {agentAppLink(agent, id)});
+    // An app already running takes the link from the new process, which has
+    // no activation token to give it, so the window is raised here.
     TaskWindows &windows = m_shell->tasks().taskWindows();
-    const std::vector<uint64_t> open = m_shell->tasks().windows(kClaudeDesktopId);
+    const std::vector<uint64_t> open = m_shell->tasks().windows(appId);
     for (uint64_t window : open) {
         const TaskWindow *client = windows.window(window);
         if (client && client->hidden)
@@ -238,7 +272,6 @@ bool QuickSearch::openInClaudeDesktop(const std::string &id)
     }
     if (!open.empty())
         windows.activate(open.front());
-    return true;
 }
 
 void QuickSearch::copyText(const std::string &text)

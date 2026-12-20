@@ -6,11 +6,14 @@
 #define CUTEFISH_SHELL_QUICKSEARCH_QUICK_SEARCH_H_
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "base/geometry.h"
 #include "base/signal.h"
 #include "shell/quicksearch/agent_conversation.h"
+#include "shell/quicksearch/agent_resume.h"
+#include "shell/quicksearch/quick_search_model.h"
 #include "shell/shell.h"
 
 namespace cutefish::base::dbus {
@@ -20,7 +23,6 @@ class Object;
 namespace cutefish::shell {
 
 class AgentHistory;
-class QuickSearchModel;
 class QuickSearchView;
 class SettingsPages;
 class ShellWindow;
@@ -44,6 +46,9 @@ public:
     ShellWindow *window() const { return m_window.get(); }
     QuickSearchView *view() const { return m_view; }
 
+    // Where the agents' commands are looked for; the user's home folder.
+    void setHome(std::string home) { m_home = std::move(home); }
+
     bool isOpen() const;
     void open();
     void close();
@@ -56,11 +61,11 @@ public:
 private:
     void place();
     void applyGlass();
-    void activate(int row);
+    void activate(int row, bool choose);
+    void resumeChosen(ResumeTarget target, bool remember);
     void copyText(const std::string &text);
     void resumeConversation(Agent agent, const std::string &id, const std::string &directory);
-    // False when Claude Desktop is not installed.
-    bool openInClaudeDesktop(const std::string &id);
+    void openInApp(Agent agent, const std::string &id);
 
     Shell *m_shell;
     std::unique_ptr<SettingsPages> m_settingsPages;
@@ -69,6 +74,10 @@ private:
     std::unique_ptr<ShellWindow> m_window;
     QuickSearchView *m_view = nullptr;
     std::unique_ptr<base::dbus::Object> m_object;
+    std::string m_home;
+    // The conversation that waits for where to open, and that choice.
+    QuickSearchResult m_asked;
+    ResumeTarget m_resumeTarget = ResumeTarget::Terminal;
     // The keyboard arrives after the window maps; only losing it counts.
     bool m_hadKeyboard = false;
     int m_glassDark = -1;

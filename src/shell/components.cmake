@@ -52,6 +52,8 @@ add_library(cutefish-shell-quicksearch-view STATIC
     src/shell/quicksearch/quick_search.h
     src/shell/quicksearch/quick_search_view.cpp
     src/shell/quicksearch/quick_search_view.h
+    src/shell/quicksearch/resume_choice_view.cpp
+    src/shell/quicksearch/resume_choice_view.h
 )
 target_link_libraries(cutefish-shell-quicksearch-view PUBLIC cutefish-shell cutefish-shell-quicksearch)
 target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-quicksearch-view)

@@ -290,18 +290,34 @@ TEST_F(QuickSearchModelTest, FollowsSettingsReloads)
     EXPECT_EQ(1, model.count());
 }
 
-TEST(AgentResumeTest, LinksClaudeDesktopToTheSession)
+TEST(AgentResumeTest, LinksEachAppToTheConversation)
 {
     EXPECT_EQ("claude://resume?session=5f0c9d1e-0000-4000-8000-000000000003",
-              shell::claudeDesktopResumeLink("5f0c9d1e-0000-4000-8000-000000000003"));
+              shell::agentAppLink(shell::Agent::ClaudeCode, "5f0c9d1e-0000-4000-8000-000000000003"));
+    EXPECT_EQ("codex://threads/5f0c9d1e-0000-4000-8000-000000000004",
+              shell::agentAppLink(shell::Agent::Codex, "5f0c9d1e-0000-4000-8000-000000000004"));
+    EXPECT_EQ("opencode://session/ses_0000demo", shell::agentAppLink(shell::Agent::OpenCode, "ses_0000demo"));
 }
 
-TEST(AgentResumeTest, FindsClaudeCodeInstalledInTheHomeFolder)
+TEST(AgentResumeTest, FindsCommandsInstalledInTheHomeFolder)
 {
     const test::TemporaryDirectory home;
-    EXPECT_EQ(home.filePath(".local/bin/claude"), shell::claudeCodePaths(home.path()).front());
+    EXPECT_EQ(home.filePath(".local/bin/claude"), shell::agentCommandPaths(shell::Agent::ClaudeCode, home.path()).front());
+    EXPECT_FALSE(shell::hasAgentCommand(shell::Agent::OpenCode, home.path()));
 
-    ASSERT_TRUE(home.write(".local/bin/claude", "#!/bin/sh\n"));
-    std::filesystem::permissions(home.filePath(".local/bin/claude"), std::filesystem::perms::owner_all);
-    EXPECT_TRUE(shell::hasClaudeCode(home.path()));
+    ASSERT_TRUE(home.write(".opencode/bin/opencode", "#!/bin/sh\n"));
+    std::filesystem::permissions(home.filePath(".opencode/bin/opencode"), std::filesystem::perms::owner_all);
+    EXPECT_TRUE(shell::hasAgentCommand(shell::Agent::OpenCode, home.path()));
+}
+
+TEST(AgentResumeTest, AsksOnlyWhenBothAreThereAndNothingIsRemembered)
+{
+    using shell::ResumeTarget;
+    EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(false, true, "app"));
+    EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(false, false, {}));
+    EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, false, "terminal"));
+    EXPECT_EQ(ResumeTarget::Ask, shell::resumeTarget(true, true, {}));
+    EXPECT_EQ(ResumeTarget::Ask, shell::resumeTarget(true, true, "window"));
+    EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, true, "app"));
+    EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(true, true, "terminal"));
 }

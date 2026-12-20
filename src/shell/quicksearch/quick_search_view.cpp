@@ -9,6 +9,7 @@
 
 #include "base/i18n.h"
 #include "shell/common/file_theme_icon.h"
+#include "shell/quicksearch/resume_choice_view.h"
 #include "ui/application.h"
 #include "ui/color_provider.h"
 #include "ui/icon.h"
@@ -136,6 +137,7 @@ QuickSearchView::QuickSearchView(QuickSearchModel &model)
     , m_field(addChild<QuickSearchField>())
     , m_list(addChild<ui::ListView>())
     , m_empty(addChild<ui::Label>())
+    , m_choice(addChild<ResumeChoiceView>())
 {
     m_searchIcon->setColor(ui::ColorId::DisabledText);
 
@@ -159,6 +161,12 @@ QuickSearchView::QuickSearchView(QuickSearchModel &model)
     m_empty->setFadesWhenDisabled(false);
     m_empty->setColor(ui::ColorId::DisabledText);
     m_empty->setText(tr("No Results"));
+
+    m_choice->setVisible(false);
+    m_choice->onChosen = [this](ResumeTarget target, bool remember) {
+        if (onResumeChosen)
+            onResumeChosen(target, remember);
+    };
 
     m_subscriptions.push_back(m_model.changed.connect([this] { modelChanged(); }));
     m_subscriptions.push_back(ui::Application::instance()->languageChanged.connect([this] { retranslate(); }));
@@ -185,6 +193,7 @@ void QuickSearchView::updateFonts()
 
 void QuickSearchView::reset()
 {
+    stopAsking();
     updateFonts();
     if (!m_field->text().empty())
         m_field->setText({});
@@ -197,8 +206,31 @@ void QuickSearchView::reset()
     requestLayout();
 }
 
+void QuickSearchView::askResumeTarget(const std::string &appName, const std::string &appIcon)
+{
+    m_asking = true;
+    m_choice->ask(appName, appIcon);
+    m_choice->setVisible(true);
+    m_list->setVisible(false);
+    m_empty->setVisible(false);
+    heightMayHaveChanged();
+    requestLayout();
+    requestPaint();
+}
+
+void QuickSearchView::stopAsking()
+{
+    if (!m_asking)
+        return;
+    m_asking = false;
+    m_choice->setVisible(false);
+    modelChanged();
+}
+
 int QuickSearchView::visibleRows() const
 {
+    if (m_asking)
+        return ResumeChoiceView::kRows;
     if (m_model.query().empty())
         return 0;
     return std::clamp(m_model.count(), 1, kMaxVisibleRows);
@@ -242,11 +274,19 @@ bool QuickSearchView::pointerMoved(ui::PointF windowPosition)
 void QuickSearchView::rowClicked(int row)
 {
     if (onActivated)
-        onActivated(row);
+        onActivated(row, false);
 }
 
 bool QuickSearchView::handleKey(const ui::KeyEvent &event)
 {
+    if (m_asking) {
+        if (event.key == ui::key::Escape)
+            stopAsking();
+        else
+            m_choice->handleKey(event);
+        // The query stays as it was while the choice is open.
+        return true;
+    }
     switch (event.key) {
     case ui::key::Escape:
         if (!m_field->text().empty())
@@ -269,7 +309,7 @@ bool QuickSearchView::handleKey(const ui::KeyEvent &event)
     case ui::key::Return:
     case ui::key::KeypadEnter:
         if (m_model.count() > 0 && onActivated)
-            onActivated(m_currentIndex);
+            onActivated(m_currentIndex, (event.modifiers & ui::ShiftModifier) != 0);
         return true;
     default:
         return false;
@@ -296,19 +336,24 @@ void QuickSearchView::modelChanged()
     m_selected = results.empty() ? QuickSearchResult() : results[size_t(current)];
     m_list->setRowCount(size_t(m_model.count()));
     m_list->reload();
-    const bool searching = !m_model.query().empty();
+    const bool searching = !m_model.query().empty() && !m_asking;
     m_list->setVisible(searching && m_model.count() > 0);
     if (!results.empty())
         m_list->scrollToRow(size_t(m_currentIndex));
     m_empty->setVisible(searching && m_model.count() == 0);
+    heightMayHaveChanged();
+    requestLayout();
+    requestPaint();
+}
+
+void QuickSearchView::heightMayHaveChanged()
+{
     const int height = preferredHeight();
     if (height != m_height) {
         m_height = height;
         if (onHeightChanged)
             onHeightChanged();
     }
-    requestLayout();
-    requestPaint();
 }
 
 void QuickSearchView::layout()
@@ -327,6 +372,7 @@ void QuickSearchView::layout()
     const ui::RectF body {double(kPadding), bodyY, width - 2 * kPadding, bodyHeight};
     m_list->setGeometry(body);
     m_empty->setGeometry(body);
+    m_choice->setGeometry(body);
 }
 
 void QuickSearchView::paint(ui::Painter &painter)

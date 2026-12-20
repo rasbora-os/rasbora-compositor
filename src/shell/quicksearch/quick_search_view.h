@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/signal.h"
+#include "shell/quicksearch/agent_resume.h"
 #include "shell/quicksearch/quick_search_model.h"
 #include "ui/text_field.h"
 #include "ui/view.h"
@@ -21,6 +22,8 @@ class ListView;
 } // namespace cutefish::ui
 
 namespace cutefish::shell {
+
+class ResumeChoiceView;
 
 // The view's keys go to onKey before the field edits with them.
 class QuickSearchField : public ui::TextField
@@ -64,9 +67,18 @@ public:
     QuickSearchField *field() const { return m_field; }
     ui::ListView *list() const { return m_list; }
     ui::Label *emptyLabel() const { return m_empty; }
+    ResumeChoiceView *resumeChoice() const { return m_choice; }
+
+    // In place of the results until a choice is made or Escape goes back.
+    void askResumeTarget(const std::string &appName, const std::string &appIcon);
+    void stopAsking();
+    bool isAsking() const { return m_asking; }
 
     std::function<void()> onCloseRequested;
-    std::function<void(int row)> onActivated;
+    // With Shift+Return, choose is true: a conversation asks again where to
+    // open even when a choice is remembered.
+    std::function<void(int row, bool choose)> onActivated;
+    std::function<void(ResumeTarget target, bool remember)> onResumeChosen;
     // When preferredHeight() changes.
     std::function<void()> onHeightChanged;
     // Before each paint, so the window's glass follows the theme.
@@ -82,6 +94,7 @@ protected:
 private:
     bool handleKey(const ui::KeyEvent &event);
     void modelChanged();
+    void heightMayHaveChanged();
     void retranslate();
     void updateFonts();
     int visibleRows() const;
@@ -94,6 +107,8 @@ private:
     QuickSearchField *m_field;
     ui::ListView *m_list;
     ui::Label *m_empty;
+    ResumeChoiceView *m_choice;
+    bool m_asking = false;
     int m_currentIndex = 0;
     int m_height = 0;
     // Where the pointer last was, in window coordinates; none since opening.

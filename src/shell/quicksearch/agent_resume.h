@@ -6,21 +6,42 @@
 #define CUTEFISH_SHELL_QUICKSEARCH_AGENT_RESUME_H_
 
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "shell/quicksearch/agent_conversation.h"
 
 namespace cutefish::shell {
 
-inline constexpr const char *kClaudeDesktopId = "com.anthropic.Claude";
+// Where a conversation reopens: in the agent's desktop app, or in a
+// terminal running its command. Ask when both are there and no choice is
+// remembered.
+enum class ResumeTarget {
+    App,
+    Terminal,
+    Ask,
+};
 
-// Where Claude Code's installers put claude: its own installer under the home
-// folder, its Debian package and npm under /usr.
-std::vector<std::string> claudeCodePaths(const std::string &home);
+// The desktop app that opens the agent's conversations: Claude Desktop,
+// ChatGPT for Codex, and OpenCode Desktop.
+std::string agentAppId(Agent agent);
 
-bool hasClaudeCode(const std::string &home);
+// The app's link to one conversation.
+std::string agentAppLink(Agent agent, const std::string &id);
 
-// Claude Desktop takes a Claude Code session in by this link and shows it, as
-// its own claude.desktop handler does.
-std::string claudeDesktopResumeLink(const std::string &sessionId);
+// Where the agent's command is installed, the home folder's first.
+std::vector<std::string> agentCommandPaths(Agent agent, const std::string &home);
+
+bool hasAgentCommand(Agent agent, const std::string &home);
+
+// The key in the Quick Search settings that remembers the agent's choice.
+std::string resumeTargetKey(Agent agent);
+
+// "app" or "terminal", as the settings keep it; empty for Ask.
+std::string_view resumeTargetName(ResumeTarget target);
+
+// The one there is, or the one remembered when both are.
+ResumeTarget resumeTarget(bool hasApp, bool hasCommand, std::string_view remembered);
 
 } // namespace cutefish::shell
 

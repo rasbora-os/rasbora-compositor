@@ -67,6 +67,8 @@ public:
     void refresh();
     bool isRefreshing() const { return m_refresh.isPending(); }
 
+    const AgentHistoryPaths &paths() const { return m_paths; }
+
     // False once a refresh found the search turned off; nothing is kept then.
     bool isEnabled() const { return m_enabled; }
     // The newest first.
