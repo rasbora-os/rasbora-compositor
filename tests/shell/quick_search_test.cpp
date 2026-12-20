@@ -310,14 +310,16 @@ TEST(AgentResumeTest, FindsCommandsInstalledInTheHomeFolder)
     EXPECT_TRUE(shell::hasAgentCommand(shell::Agent::OpenCode, home.path()));
 }
 
-TEST(AgentResumeTest, AsksOnlyWhenBothAreThereAndNothingIsRemembered)
+TEST(AgentResumeTest, PrefersTheAppUnlessTheSettingsSayOtherwise)
 {
     using shell::ResumeTarget;
     EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(false, true, "app"));
     EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(false, false, {}));
     EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, false, "terminal"));
-    EXPECT_EQ(ResumeTarget::Ask, shell::resumeTarget(true, true, {}));
-    EXPECT_EQ(ResumeTarget::Ask, shell::resumeTarget(true, true, "window"));
+    EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, false, "ask"));
+    EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, true, {}));
+    EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, true, "window"));
+    EXPECT_EQ(ResumeTarget::Ask, shell::resumeTarget(true, true, "ask"));
     EXPECT_EQ(ResumeTarget::App, shell::resumeTarget(true, true, "app"));
     EXPECT_EQ(ResumeTarget::Terminal, shell::resumeTarget(true, true, "terminal"));
 }

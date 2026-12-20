@@ -14,8 +14,7 @@
 namespace cutefish::shell {
 
 // Where a conversation reopens: in the agent's desktop app, or in a
-// terminal running its command. Ask when both are there and no choice is
-// remembered.
+// terminal running its command, or ask which.
 enum class ResumeTarget {
     App,
     Terminal,
@@ -37,10 +36,10 @@ bool hasAgentCommand(Agent agent, const std::string &home);
 // The key in the Quick Search settings that remembers the agent's choice.
 std::string resumeTargetKey(Agent agent);
 
-// "app" or "terminal", as the settings keep it; empty for Ask.
+// "app", "terminal" or "ask", as the settings keep it.
 std::string_view resumeTargetName(ResumeTarget target);
 
-// The one there is, or the one remembered when both are.
+// The one there is; when both are, the one the settings name, else the app.
 ResumeTarget resumeTarget(bool hasApp, bool hasCommand, std::string_view remembered);
 
 } // namespace cutefish::shell

@@ -189,7 +189,7 @@ void QuickSearch::activate(int row, bool choose)
         const QuickSearchResult &result = m_model->results()[size_t(row)];
         if (result.kind == QuickSearchResult::Kind::Conversation) {
             const DesktopEntryPtr app = m_shell->applications().byId(agentAppId(result.agent));
-            const std::string remembered = choose ? std::string()
+            const std::string remembered = choose ? std::string(resumeTargetName(ResumeTarget::Ask))
                                                   : base::Settings(m_agentHistory->paths().settings)
                                                             .stringValue(resumeTargetKey(result.agent));
             m_resumeTarget = resumeTarget(app && !app->exec.empty(), hasAgentCommand(result.agent, m_home),

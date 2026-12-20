@@ -75,8 +75,8 @@ public:
     bool isAsking() const { return m_asking; }
 
     std::function<void()> onCloseRequested;
-    // With Shift+Return, choose is true: a conversation asks again where to
-    // open even when a choice is remembered.
+    // With Shift+Return, choose is true: a conversation asks where to open
+    // whatever the settings choose.
     std::function<void(int row, bool choose)> onActivated;
     std::function<void(ResumeTarget target, bool remember)> onResumeChosen;
     // When preferredHeight() changes.

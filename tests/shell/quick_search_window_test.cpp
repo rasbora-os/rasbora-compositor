@@ -317,7 +317,7 @@ TEST_F(QuickSearchWindowTest, ResumesAgentConversations)
     EXPECT_EQ(std::vector<std::string> {"5f0c9d1e-0000-4000-8000-000000000003 in /home/me/zoo"}, resumed);
 }
 
-TEST_F(QuickSearchWindowTest, AsksWhereToResumeWhenTheAppAndTheCommandAreBoth)
+TEST_F(QuickSearchWindowTest, OpensTheAppOrAsksWhenTheSettingsSay)
 {
     applications->addSimple("com.anthropic.Claude", "Claude", "claude");
     ASSERT_TRUE(directory.write("home/.local/bin/claude", "#!/bin/sh\n"));
@@ -331,10 +331,20 @@ TEST_F(QuickSearchWindowTest, AsksWhereToResumeWhenTheAppAndTheCommandAreBoth)
 
     findConversation();
     key(KEY_ENTER);
+    EXPECT_FALSE(search->isOpen());
+    EXPECT_EQ(1u, resumed.size());
+
+    {
+        base::Settings settings(directory.filePath("quicksearch.conf"));
+        settings.setValue(shell::resumeTargetKey(shell::Agent::ClaudeCode), "ask");
+        settings.sync();
+    }
+    findConversation();
+    key(KEY_ENTER);
     frame();
     EXPECT_TRUE(search->isOpen());
     EXPECT_TRUE(view()->isAsking());
-    EXPECT_TRUE(resumed.empty());
+    EXPECT_EQ(1u, resumed.size());
     EXPECT_EQ(QuickSearchView::kPadding * 3 + QuickSearchView::kHeaderHeight + 1
                       + shell::ResumeChoiceView::kRows * QuickSearchView::kRowHeight,
               bounds().height());
@@ -352,14 +362,14 @@ TEST_F(QuickSearchWindowTest, AsksWhereToResumeWhenTheAppAndTheCommandAreBoth)
     EXPECT_TRUE(view()->resumeChoice()->remembers());
     key(KEY_ENTER);
     EXPECT_FALSE(search->isOpen());
-    EXPECT_EQ(std::vector<std::string> {"5f0c9d1e-0000-4000-8000-000000000003 in /home/me/zoo"}, resumed);
+    EXPECT_EQ(2u, resumed.size());
     EXPECT_EQ("terminal", base::Settings(directory.filePath("quicksearch.conf"))
                                   .stringValue(shell::resumeTargetKey(shell::Agent::ClaudeCode)));
 
     findConversation();
     key(KEY_ENTER);
     EXPECT_FALSE(search->isOpen());
-    EXPECT_EQ(2u, resumed.size());
+    EXPECT_EQ(3u, resumed.size());
 
     findConversation();
     input.onKey(at(++ms), KEY_LEFTSHIFT, true);

@@ -79,7 +79,7 @@ std::string_view resumeTargetName(ResumeTarget target)
     case ResumeTarget::Terminal:
         return "terminal";
     case ResumeTarget::Ask:
-        break;
+        return "ask";
     }
     return {};
 }
@@ -90,11 +90,11 @@ ResumeTarget resumeTarget(bool hasApp, bool hasCommand, std::string_view remembe
         return ResumeTarget::Terminal;
     if (!hasCommand)
         return ResumeTarget::App;
-    if (remembered == resumeTargetName(ResumeTarget::App))
-        return ResumeTarget::App;
     if (remembered == resumeTargetName(ResumeTarget::Terminal))
         return ResumeTarget::Terminal;
-    return ResumeTarget::Ask;
+    if (remembered == resumeTargetName(ResumeTarget::Ask))
+        return ResumeTarget::Ask;
+    return ResumeTarget::App;
 }
 
 } // namespace cutefish::shell
