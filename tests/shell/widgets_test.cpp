@@ -5,10 +5,13 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <set>
 
 #include <gtest/gtest.h>
 
 #include "base/dbus_types.h"
+#include "loop_test_util.h"
+#include "shell/widgets/photo_library.h"
 #include "shell/widgets/system_stats.h"
 #include "shell/widgets/widget_batteries.h"
 #include "shell/widgets/widget_dates.h"
@@ -17,6 +20,7 @@
 
 using namespace cutefish;
 using shell::BatteryReading;
+using shell::PhotoLibrary;
 using shell::PlacedWidget;
 using shell::SystemStats;
 using shell::UPowerBatteries;
@@ -254,4 +258,86 @@ TEST(WidgetDatesTest, WritesTheTimeInEitherFormat)
     EXPECT_EQ(shell::formatClockTime(time, false), "9:05 PM");
     time.hour = 0;
     EXPECT_EQ(shell::formatClockTime(time, false), "12:05 AM");
+}
+
+namespace {
+
+ui::Image filled(int width, int height, ui::Color color)
+{
+    ui::Image image(width, height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x)
+            image.setPixel(x, y, color);
+    }
+    return image;
+}
+
+} // namespace
+
+TEST(PhotoLibraryTest, FindsPicturesInSubfoldersButNotHiddenOnes)
+{
+    test::TemporaryDirectory directory;
+    const std::filesystem::path root = directory.path();
+    write(root / "beach.JPG", "");
+    write(root / "2026/snow.png", "");
+    write(root / "notes.txt", "");
+    write(root / ".thumbnails/beach.png", "");
+    write(root / ".hidden.png", "");
+
+    EXPECT_EQ(PhotoLibrary::findPhotos(root.string()),
+              (std::vector<std::string> {(root / "2026/snow.png").string(), (root / "beach.JPG").string()}));
+    EXPECT_EQ(PhotoLibrary::findPhotos(root.string(), 1).size(), 1u);
+    EXPECT_TRUE(PhotoLibrary::findPhotos((root / "missing").string()).empty());
+}
+
+TEST(PhotoLibraryTest, ShrinksALargePictureByAveraging)
+{
+    ui::Image image(4, 2);
+    for (int x = 0; x < 4; ++x) {
+        image.setPixel(x, 0, x % 2 ? ui::Color(255, 255, 255) : ui::Color(0, 0, 0));
+        image.setPixel(x, 1, x % 2 ? ui::Color(255, 255, 255) : ui::Color(0, 0, 0));
+    }
+    const ui::Image half = PhotoLibrary::shrunk(image, 2);
+    ASSERT_EQ(half.width(), 2);
+    ASSERT_EQ(half.height(), 1);
+    EXPECT_EQ(half.pixel(0, 0).argb(), ui::Color(127, 127, 127).argb());
+    EXPECT_EQ(PhotoLibrary::shrunk(image, 8).width(), 4);
+}
+
+TEST(PhotoLibraryTest, ShowsTheFolderOnePictureAtATime)
+{
+    test::TemporaryDirectory directory;
+    const std::filesystem::path root = directory.path();
+    ASSERT_TRUE(filled(1400, 700, ui::Color(200, 0, 0)).savePng((root / "red.png").string()));
+    ASSERT_TRUE(filled(10, 10, ui::Color(0, 0, 200)).savePng((root / "blue.png").string()));
+    write(root / "broken.png", "not a picture");
+
+    PhotoLibrary library(root.string(), 7);
+    library.setActive(true);
+    ASSERT_TRUE(test::runUntil([&] { return !library.image().isNull(); }));
+    std::set<std::string> seen {library.path()};
+    for (int i = 0; i < 4 && seen.size() < 2; ++i) {
+        const std::string before = library.path();
+        library.next();
+        ASSERT_TRUE(test::runUntil([&] { return library.path() != before; }));
+        seen.insert(library.path());
+    }
+    EXPECT_EQ(seen, (std::set<std::string> {(root / "red.png").string(), (root / "blue.png").string()}));
+    if (library.path() == (root / "red.png").string()) {
+        EXPECT_EQ(library.image().width(), PhotoLibrary::kMaxSide);
+        EXPECT_EQ(library.image().height(), PhotoLibrary::kMaxSide / 2);
+    }
+
+    library.setActive(false);
+    EXPECT_TRUE(library.image().isNull());
+}
+
+TEST(PhotoLibraryTest, AnEmptyFolderSaysSo)
+{
+    test::TemporaryDirectory directory;
+    PhotoLibrary library(directory.path(), 7);
+    library.setActive(true);
+    ASSERT_TRUE(test::runUntil([&] { return library.isScanned(); }));
+    EXPECT_TRUE(library.isEmpty());
+    EXPECT_TRUE(library.image().isNull());
 }

@@ -90,6 +90,8 @@ std::unique_ptr<WidgetView> createWidgetView(WidgetKind kind, WidgetSize size, c
         return createBatteryWidget(size, data);
     case WidgetKind::SystemMonitor:
         return createSystemMonitorWidget(size, data);
+    case WidgetKind::Photos:
+        return createPhotoWidget(size, data);
     }
     return nullptr;
 }

@@ -15,6 +15,7 @@
 #include "base/signal.h"
 #include "base/timer.h"
 #include "shell/shell.h"
+#include "shell/widgets/photo_library.h"
 #include "shell/widgets/system_stats.h"
 #include "shell/widgets/widget_batteries.h"
 #include "shell/widgets/widget_view.h"
@@ -44,6 +45,7 @@ public:
     struct Sources {
         std::unique_ptr<BatterySource> batteries;
         std::unique_ptr<SystemStats> stats;
+        std::unique_ptr<PhotoLibrary> photos;
         std::function<std::chrono::system_clock::time_point()> clock;
     };
 
@@ -89,12 +91,15 @@ private:
     base::Rect areaOf(const std::string &output) const;
     std::string primaryOutput() const;
     bool needsStats() const;
+    bool shows(WidgetKind kind) const;
+    void openPhoto();
     Item *item(int id) const;
 
     Shell *m_shell;
     std::unique_ptr<WidgetLayout> m_layout;
     std::unique_ptr<BatterySource> m_batteries;
     std::unique_ptr<SystemStats> m_stats;
+    std::unique_ptr<PhotoLibrary> m_photos;
     std::function<std::chrono::system_clock::time_point()> m_clock;
     WidgetData m_data;
     std::vector<std::unique_ptr<Item>> m_items;
@@ -107,6 +112,7 @@ private:
     int m_lastMinute = -1;
     base::Timer m_clockTimer;
     base::Timer m_statsTimer;
+    base::Timer m_photoTimer;
     base::Timer m_regrabTimer;
     std::unique_ptr<base::dbus::Object> m_object;
     std::vector<base::Subscription> m_subscriptions;

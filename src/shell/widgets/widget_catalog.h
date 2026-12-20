@@ -18,6 +18,7 @@ enum class WidgetKind {
     Calendar,
     Battery,
     SystemMonitor,
+    Photos,
 };
 
 enum class WidgetSize {

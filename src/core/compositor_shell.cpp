@@ -33,6 +33,7 @@
 #include "computer_control/controller.h"
 #include "computer_control/permission_consent.h"
 #include "computer_control/remembered_apps.h"
+#include "base/paths.h"
 #include "base/uuid.h"
 #include "core/client_work.h"
 #include "core/computer_control_environment.h"
@@ -811,6 +812,8 @@ void CompositorShell::initShell()
         widgetSources.batteries =
                 std::make_unique<shell::UPowerBatteries>(base::dbus::Connection::system(mainLoop()));
     widgetSources.stats = std::make_unique<shell::SystemStats>();
+    widgetSources.photos =
+            std::make_unique<shell::PhotoLibrary>(base::paths::userDirectory(base::paths::UserDirectory::Pictures));
     auto *widgets = m_shell->addComponent(std::make_unique<shell::DesktopWidgets>(
             m_shell.get(), preferencesFile("widgets"), std::move(widgetSources)));
     widgets->setTwentyFourHour(menuBarService->twentyFourTime());

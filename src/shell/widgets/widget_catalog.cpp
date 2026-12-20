@@ -13,7 +13,7 @@ namespace cutefish::shell {
 const std::vector<WidgetKind> &widgetKinds()
 {
     static const std::vector<WidgetKind> kinds {WidgetKind::Clock, WidgetKind::Calendar, WidgetKind::Battery,
-                                                WidgetKind::SystemMonitor};
+                                                WidgetKind::SystemMonitor, WidgetKind::Photos};
     return kinds;
 }
 
@@ -21,7 +21,7 @@ const std::vector<WidgetSize> &widgetSizes(WidgetKind kind)
 {
     static const std::vector<WidgetSize> twoSizes {WidgetSize::Small, WidgetSize::Medium};
     static const std::vector<WidgetSize> threeSizes {WidgetSize::Small, WidgetSize::Medium, WidgetSize::Large};
-    return kind == WidgetKind::SystemMonitor ? threeSizes : twoSizes;
+    return kind == WidgetKind::SystemMonitor || kind == WidgetKind::Photos ? threeSizes : twoSizes;
 }
 
 WidgetSpan widgetSpan(WidgetSize size)
@@ -55,6 +55,8 @@ std::string widgetName(WidgetKind kind)
         return tr("Battery");
     case WidgetKind::SystemMonitor:
         return tr("System Monitor");
+    case WidgetKind::Photos:
+        return tr("Photos");
     }
     return {};
 }
@@ -70,6 +72,8 @@ std::string widgetDescription(WidgetKind kind)
         return tr("The charge of this computer and its connected devices.");
     case WidgetKind::SystemMonitor:
         return tr("Processor, memory, disk and network at a glance.");
+    case WidgetKind::Photos:
+        return tr("A picture from your Pictures folder, changing through the day.");
     }
     return {};
 }
@@ -98,6 +102,8 @@ std::string widgetIconName(WidgetKind kind)
         return "preferences-system";
     case WidgetKind::SystemMonitor:
         return "utilities-system-monitor";
+    case WidgetKind::Photos:
+        return "camera-photo";
     }
     return {};
 }
@@ -113,6 +119,8 @@ std::string widgetKey(WidgetKind kind)
         return "battery";
     case WidgetKind::SystemMonitor:
         return "system-monitor";
+    case WidgetKind::Photos:
+        return "photos";
     }
     return {};
 }
@@ -159,6 +167,9 @@ WidgetTarget widgetTarget(WidgetKind kind)
         return {{}, "battery"};
     case WidgetKind::SystemMonitor:
         return {"cutefish-system-monitor", {}};
+    case WidgetKind::Photos:
+        // The picture shown opens instead.
+        return {};
     }
     return {};
 }

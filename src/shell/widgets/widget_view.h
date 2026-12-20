@@ -22,6 +22,7 @@ class Painter;
 namespace cutefish::shell {
 
 class BatterySource;
+class PhotoLibrary;
 class SystemStats;
 
 // What the widgets show, shared by all of them; null sources show nothing.
@@ -30,6 +31,7 @@ struct WidgetData {
     bool twentyFourHour = true;
     const SystemStats *stats = nullptr;
     const BatterySource *batteries = nullptr;
+    const PhotoLibrary *photos = nullptr;
 };
 
 // A widget's content over the glass its window draws, sized to its
@@ -73,6 +75,7 @@ std::unique_ptr<WidgetView> createClockWidget(WidgetSize size, const WidgetData 
 std::unique_ptr<WidgetView> createCalendarWidget(WidgetSize size, const WidgetData &data);
 std::unique_ptr<WidgetView> createBatteryWidget(WidgetSize size, const WidgetData &data);
 std::unique_ptr<WidgetView> createSystemMonitorWidget(WidgetSize size, const WidgetData &data);
+std::unique_ptr<WidgetView> createPhotoWidget(WidgetSize size, const WidgetData &data);
 
 } // namespace cutefish::shell
 

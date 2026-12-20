@@ -3,6 +3,9 @@ add_library(cutefish-shell-widgets STATIC
     calendar_widget.cpp
     clock_widget.cpp
     monitor_widget.cpp
+    photo_library.cpp
+    photo_library.h
+    photo_widget.cpp
     system_stats.cpp
     system_stats.h
     widget_batteries.cpp

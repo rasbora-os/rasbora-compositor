@@ -38,6 +38,7 @@ static constexpr auto kClockTick = std::chrono::seconds(1);
 // Without a second hand to move, the date only has to turn over.
 static constexpr auto kSlowTick = std::chrono::seconds(30);
 static constexpr auto kStatsTick = std::chrono::seconds(2);
+static constexpr auto kPhotoTick = std::chrono::minutes(15);
 // Between the gallery and the bottom of the work area.
 static constexpr int kGalleryMargin = 24;
 
@@ -60,11 +61,13 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
     , m_layout(std::make_unique<WidgetLayout>(std::move(layoutPath)))
     , m_batteries(std::move(sources.batteries))
     , m_stats(std::move(sources.stats))
+    , m_photos(std::move(sources.photos))
     , m_clock(sources.clock ? std::move(sources.clock) : [] { return std::chrono::system_clock::now(); })
 {
     m_data.now = m_clock();
     m_data.batteries = m_batteries.get();
     m_data.stats = m_stats.get();
+    m_data.photos = m_photos.get();
     if (m_stats)
         m_stats->update(std::chrono::steady_clock::now());
     m_lastMinute = localWallTime(m_data.now).minute;
@@ -73,6 +76,13 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
         m_subscriptions.push_back(m_batteries->changed.connect([this] {
             refresh(WidgetKind::Battery);
             if (m_gallery)
+                m_gallery->refresh();
+        }));
+    }
+    if (m_photos) {
+        m_subscriptions.push_back(m_photos->changed.connect([this] {
+            refresh(WidgetKind::Photos);
+            if (m_gallery && m_gallery->selectedKind() == WidgetKind::Photos)
                 m_gallery->refresh();
         }));
     }
@@ -97,6 +107,10 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
             m_galleryWindow->activate();
     };
     m_clockTimer.onTimeout = [this] { tick(); };
+    m_photoTimer.onTimeout = [this] {
+        if (m_photos)
+            m_photos->next();
+    };
     m_statsTimer.onTimeout = [this] {
         if (m_stats)
             m_stats->update(std::chrono::steady_clock::now());
@@ -180,10 +194,15 @@ void DesktopWidgets::fitLayout()
 
 bool DesktopWidgets::needsStats() const
 {
-    if (m_editing && m_gallery && m_gallery->selectedKind() == WidgetKind::SystemMonitor)
+    return shows(WidgetKind::SystemMonitor);
+}
+
+bool DesktopWidgets::shows(WidgetKind kind) const
+{
+    if (m_editing && m_gallery && m_gallery->selectedKind() == kind)
         return true;
     return std::any_of(m_items.begin(), m_items.end(),
-                       [](const std::unique_ptr<Item> &item) { return item->kind == WidgetKind::SystemMonitor; });
+                       [kind](const std::unique_ptr<Item> &item) { return item->kind == kind; });
 }
 
 void DesktopWidgets::sync()
@@ -252,6 +271,14 @@ void DesktopWidgets::updateTimers()
             m_statsTimer.start(kStatsTick);
     } else {
         m_statsTimer.stop();
+    }
+    if (m_photos) {
+        const bool photos = shows(WidgetKind::Photos);
+        m_photos->setActive(photos);
+        if (!photos)
+            m_photoTimer.stop();
+        else if (!m_photoTimer.isActive())
+            m_photoTimer.start(kPhotoTick);
     }
 }
 
@@ -329,6 +356,10 @@ void DesktopWidgets::drop(Item &item)
 
 void DesktopWidgets::open(WidgetKind kind)
 {
+    if (kind == WidgetKind::Photos) {
+        openPhoto();
+        return;
+    }
     const WidgetTarget target = widgetTarget(kind);
     if (!target.settingsPage.empty()) {
         m_shell->openSettings({"-m", target.settingsPage});
@@ -336,6 +367,13 @@ void DesktopWidgets::open(WidgetKind kind)
     }
     if (const DesktopEntryPtr entry = m_shell->applications().byId(target.application))
         m_shell->launcher().launch(*entry);
+}
+
+void DesktopWidgets::openPhoto()
+{
+    if (!m_photos || m_photos->path().empty())
+        return;
+    m_shell->launcher().launchCommand({"xdg-open", m_photos->path()}, m_photos->folder(), {});
 }
 
 void DesktopWidgets::showMenu(Item &item, ui::PointF position)
@@ -346,6 +384,13 @@ void DesktopWidgets::showMenu(Item &item, ui::PointF position)
     const int id = item.id;
     if (!m_editing)
         m_menu->addItem(tr("Edit Widgets…"), [this] { edit(); });
+    if (item.kind == WidgetKind::Photos && m_photos && !m_photos->isEmpty()) {
+        m_menu->addItem(tr("Show Next Photo"), [this] {
+            m_photos->next();
+            // A picture chosen by hand stays its full time.
+            m_photoTimer.start(kPhotoTick);
+        });
+    }
     m_menu->addItem(tr("Remove Widget"), [this, id] { m_layout->remove(id); });
     const base::Rect window = item.window->geometry();
     const base::Rect area = areaOf(item.window->outputName()).translated(-window.x(), -window.y());
