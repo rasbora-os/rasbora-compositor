@@ -209,6 +209,35 @@ TEST(AgentConversationReader, ReadsEachCodexMessageOnce)
               texts(conversation));
 }
 
+// As codex 0.179 writes it: the messages only as completed items.
+const char kCodexItemsSession[] =
+        R"({"timestamp":"2026-12-18T10:52:06.610Z","type":"session_meta","payload":{"id":"01a288c7-0000-7000-8000-000000000004","cwd":"/home/me/zoo","originator":"codex_exec","cli_version":"0.179.0"}})"
+        "\n"
+        R"({"timestamp":"2026-12-18T10:52:07.143Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Feed the otters"}]}})"
+        "\n"
+        R"({"timestamp":"2026-12-18T10:52:07.144Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Feed the otters","text_elements":[]}]}}})"
+        "\n"
+        R"({"timestamp":"2026-12-18T10:52:08.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","content":[{"type":"text","text":"thinking"}]}}})"
+        "\n"
+        R"({"timestamp":"2026-12-18T10:52:08.112Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"The otters are fed."}],"phase":"final_answer"}}})"
+        "\n";
+
+TEST(AgentConversationReader, ReadsCodexMessagesWrittenAsItems)
+{
+    const AgentConversation conversation = read(Agent::Codex, kCodexItemsSession);
+    EXPECT_EQ("01a288c7-0000-7000-8000-000000000004", conversation.id);
+    EXPECT_EQ("Feed the otters", conversation.title);
+    EXPECT_EQ((std::vector<std::string> {"Feed the otters", "The otters are fed."}), texts(conversation));
+}
+
+TEST(AgentConversationReader, ReadsCodexMessagesInTheKindOfEventThatCameFirst)
+{
+    const std::string both = std::string(kCodexSession)
+            + R"({"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Fix the checkout total"}]}}})"
+            + "\n";
+    EXPECT_EQ(2u, read(Agent::Codex, both).messages.size());
+}
+
 TEST(AgentConversationReader, CleansPrompts)
 {
     EXPECT_EQ("", shell::claudePromptText("<task-notification>done</task-notification>"));

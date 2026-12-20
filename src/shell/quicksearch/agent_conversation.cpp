@@ -215,7 +215,7 @@ void ConversationReader::readClaudeLine(std::string_view line)
 void ConversationReader::readCodexLine(std::string_view line)
 {
     if (!contains(line, "\"type\":\"session_meta\"") && !contains(line, "\"type\":\"user_message\"")
-        && !contains(line, "\"type\":\"agent_message\""))
+        && !contains(line, "\"type\":\"agent_message\"") && !contains(line, "\"type\":\"item_completed\""))
         return;
     const std::optional<base::json::Value> value = parseObject(line);
     if (!value)
@@ -234,10 +234,42 @@ void ConversationReader::readCodexLine(std::string_view line)
     if (type != "event_msg")
         return;
     const std::string kind = payload["type"].toString();
-    if (kind == "user_message")
-        addMessage(codexPromptText(payload["message"].toString()), true);
-    else if (kind == "agent_message")
-        addMessage(std::string(base::strings::trimmed(payload["message"].toString())), false);
+    if (kind == "user_message" || kind == "agent_message") {
+        if (m_codexEvents == CodexEvents::Items)
+            return;
+        m_codexEvents = CodexEvents::Messages;
+        if (kind == "user_message")
+            addMessage(codexPromptText(payload["message"].toString()), true);
+        else
+            addMessage(std::string(base::strings::trimmed(payload["message"].toString())), false);
+        return;
+    }
+    // Codex 0.179 and later.
+    if (kind != "item_completed")
+        return;
+    const base::json::Value &item = payload["item"];
+    const std::string itemType = item["type"].toString();
+    if (itemType != "UserMessage" && itemType != "AgentMessage")
+        return;
+    if (m_codexEvents == CodexEvents::Messages)
+        return;
+    m_codexEvents = CodexEvents::Items;
+    std::string text;
+    const base::json::Value &content = item["content"];
+    if (content.isArray()) {
+        for (const base::json::Value &part : content.toArray()) {
+            const std::string partText = part["text"].toString();
+            if (partText.empty())
+                continue;
+            if (!text.empty())
+                text += '\n';
+            text += partText;
+        }
+    }
+    if (itemType == "UserMessage")
+        addMessage(codexPromptText(text), true);
+    else
+        addMessage(std::string(base::strings::trimmed(text)), false);
 }
 
 void ConversationReader::addMessage(std::string text, bool fromPerson)

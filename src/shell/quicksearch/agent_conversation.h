@@ -70,6 +70,15 @@ private:
     std::string m_customTitle;
     std::string m_generatedTitle;
     std::string m_firstPrompt;
+    // Codex has written each message in one of two kinds of event over its
+    // versions; a file is read in the kind that came first, so none counts
+    // twice.
+    enum class CodexEvents {
+        Unknown,
+        Messages,
+        Items,
+    };
+    CodexEvents m_codexEvents = CodexEvents::Unknown;
 };
 
 // The person's own words in a Claude Code prompt: without the reminders the
