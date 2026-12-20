@@ -67,6 +67,9 @@
 #include "shell/notresponding/not_responding_sheets.h"
 #include "shell/quicksearch/agent_history.h"
 #include "shell/quicksearch/quick_search.h"
+#include "shell/widgets/desktop_widgets.h"
+#include "shell/widgets/system_stats.h"
+#include "shell/widgets/widget_batteries.h"
 #include "shell/quicksearch/settings_pages.h"
 #include "shell/notification/notification_ui.h"
 #include "shell/notification/notifications.h"
@@ -803,6 +806,16 @@ void CompositorShell::initShell()
             environment.bus, environment.bus ? base::dbus::Connection::system(mainLoop()) : nullptr,
             &m_shell->tasks(), preferencesFile("shell"));
     shell::MenuBar *menuBarService = menuBar.get();
+    shell::DesktopWidgets::Sources widgetSources;
+    if (environment.bus)
+        widgetSources.batteries =
+                std::make_unique<shell::UPowerBatteries>(base::dbus::Connection::system(mainLoop()));
+    widgetSources.stats = std::make_unique<shell::SystemStats>();
+    auto *widgets = m_shell->addComponent(std::make_unique<shell::DesktopWidgets>(
+            m_shell.get(), preferencesFile("widgets"), std::move(widgetSources)));
+    widgets->setTwentyFourHour(menuBarService->twentyFourTime());
+    m_shellSubscriptions.push_back(menuBarService->timeFormatChanged.connect(
+            [widgets, menuBarService] { widgets->setTwentyFourHour(menuBarService->twentyFourTime()); }));
     auto *bar = m_shell->addComponent(
             std::make_unique<shell::MenuBarWindow>(m_shell.get(), std::move(menuBar)));
     bar->setWallpaper(wallpaper);
@@ -844,6 +857,7 @@ void CompositorShell::initShell()
         dockService->registerService();
         clipboard->history().registerService();
         quickSearch->registerService();
+        widgets->registerService();
         screenshot->registerService();
         secrets->start();
         notifications->registerServices();
