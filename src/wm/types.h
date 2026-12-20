@@ -51,6 +51,8 @@ enum class WindowRole {
     Sheet,
     // A chooser, such as the clipboard history; only borrows the keyboard.
     Picker,
+    // A desktop widget: over the desktop's icons, under every window; never focusable.
+    Widget,
 };
 
 // A Panel or Dock still receives pointer input; only activation is refused.

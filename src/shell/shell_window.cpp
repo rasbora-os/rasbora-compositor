@@ -110,8 +110,9 @@ ShellWindow::ShellWindow(Shell *shell, ShellWindow *parent, ui::EmbeddedWindow *
 ShellWindow::ShellWindow(Shell *shell, wm::WindowRole role)
     : ShellWindow(shell, nullptr, nullptr, role)
 {
-    m_metadata.focusPolicy =
-            role == wm::WindowRole::Osd ? wm::FocusPolicy::NoFocus : wm::FocusPolicy::Normal;
+    m_metadata.focusPolicy = role == wm::WindowRole::Osd || role == wm::WindowRole::Widget
+                                     ? wm::FocusPolicy::NoFocus
+                                     : wm::FocusPolicy::Normal;
     m_shellSurface->setToplevel();
     const std::shared_ptr<bool> alive = m_alive;
     m_shellSurface->setCloseCallback([this, alive] {

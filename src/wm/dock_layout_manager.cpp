@@ -345,7 +345,7 @@ void DockLayoutManager::update()
 {
     m_manager->updateWorkAreas();
     for (Window *window : m_manager->windows()) {
-        if (window->role() == WindowRole::Desktop)
+        if (window->role() == WindowRole::Desktop || window->role() == WindowRole::Widget)
             window->setPresentationHidden(m_sessionEnding);
         if (!isEdgeSurface(window))
             continue;

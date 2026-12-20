@@ -48,6 +48,8 @@ const char* toString(WindowRole role)
         return "sheet";
     case WindowRole::Picker:
         return "picker";
+    case WindowRole::Widget:
+        return "widget";
     }
     return "unknown";
 }

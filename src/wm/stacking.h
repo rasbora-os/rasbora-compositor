@@ -14,20 +14,21 @@ class Window;
 // No raise or activation may move a window out of the layer its role puts it in.
 enum class StackingLayer {
     Desktop = 0,
-    Normal = 1,
-    AlwaysOnTop = 2,
-    DesktopPopup = 3,
+    Widget = 1,
+    Normal = 2,
+    AlwaysOnTop = 3,
+    DesktopPopup = 4,
     // A panel's popup that the panel draws over, such as the Control Center
     // whose frost reaches behind the top bar.
-    UnderPanel = 4,
-    Panel = 5,
-    Launchpad = 6,
-    Dock = 7,
-    AboveDock = 8,
-    Notification = 9,
-    Osd = 10,
-    Picker = 11,
-    Capture = 12,
+    UnderPanel = 5,
+    Panel = 6,
+    Launchpad = 7,
+    Dock = 8,
+    AboveDock = 9,
+    Notification = 10,
+    Osd = 11,
+    Picker = 12,
+    Capture = 13,
 };
 
 // A panel whose behavior is WindowsCanCover drops into the normal layer.

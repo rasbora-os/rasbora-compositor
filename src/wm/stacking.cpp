@@ -13,6 +13,8 @@ StackingLayer layerFor(WindowRole role, PanelBehavior behavior)
     switch (role) {
     case WindowRole::Desktop:
         return StackingLayer::Desktop;
+    case WindowRole::Widget:
+        return StackingLayer::Widget;
     case WindowRole::Normal:
         return StackingLayer::Normal;
     case WindowRole::Launchpad:

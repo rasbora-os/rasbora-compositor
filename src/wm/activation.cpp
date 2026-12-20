@@ -31,7 +31,7 @@ bool Activation::canActivate(const Window *window) const
         return false;
     if (window->isPopup() || window->focusPolicy() == FocusPolicy::NoFocus)
         return false;
-    if (window->role() == WindowRole::Osd)
+    if (window->role() == WindowRole::Osd || window->role() == WindowRole::Widget)
         return false;
     if (window->role() == WindowRole::Capture || window->role() == WindowRole::Picker)
         return false;

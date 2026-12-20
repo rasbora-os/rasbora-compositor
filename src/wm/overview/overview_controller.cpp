@@ -374,7 +374,9 @@ void OverviewController::updateNodes(bool animate)
     }
     std::vector<const scene::Node *> desktops;
     for (Window *window : windows) {
-        if (layerFor(window) == StackingLayer::Desktop && window->isVisible() && window->node())
+        const StackingLayer layer = layerFor(window);
+        if ((layer == StackingLayer::Desktop || layer == StackingLayer::Widget) && window->isVisible()
+            && window->node())
             desktops.push_back(window->node());
     }
     std::vector<const scene::Node *> backdrop = wallpapers;

@@ -1345,6 +1345,32 @@ TEST_F(WmTest, MovingAWindowUnderTheDockKeepsItsStripAboveTheDock)
     manager.clearExclusiveZone(this);
 }
 
+TEST_F(WmTest, AWidgetStacksOverTheDesktopAndUnderEveryWindowWithoutFocus)
+{
+    Window *desktop = makeWindow(base::Rect(0, 0, 1000, 800));
+    desktop->setRole(WindowRole::Desktop);
+    Window *app = makeWindow(base::Rect(0, 0, 400, 300));
+    Window *widget = makeWindow(base::Rect(24, 52, 164, 164));
+    widget->setRole(WindowRole::Widget);
+    auto index = [&](Window *window) {
+        const auto order = manager.windows();
+        return std::find(order.begin(), order.end(), window) - order.begin();
+    };
+
+    manager.raise(widget);
+    EXPECT_EQ(StackingLayer::Widget, layerFor(widget));
+    EXPECT_LT(index(desktop), index(widget));
+    EXPECT_LT(index(widget), index(app));
+
+    manager.raise(desktop);
+    EXPECT_LT(index(desktop), index(widget));
+
+    app->activate();
+    widget->activate();
+    EXPECT_TRUE(app->isActive());
+    EXPECT_FALSE(widget->isActive());
+}
+
 TEST_F(WmTest, AWindowAskingToStayAboveTheDockStacksOverItAndMayReachOverItsStrip)
 {
     manager.setExclusiveZone(this, ScreenEdge::Bottom, 80);
