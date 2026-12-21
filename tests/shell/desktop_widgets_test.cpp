@@ -171,6 +171,19 @@ TEST_F(DesktopWidgetsTest, TheFirstWidgetsSitInTheirCellsUnderEveryWindowOnGlass
     EXPECT_EQ(surface->backgroundBlurRadius(), 22);
 }
 
+TEST_F(DesktopWidgetsTest, WidgetsFollowTheMenuBarThatComesUpAfterThem)
+{
+    const int clock = widget(0).id;
+    // At login the widgets can be placed before the menu bar takes its edge.
+    manager.clearExclusiveZone(&menuBar);
+    frame();
+    EXPECT_EQ(widgetBounds(clock), kFirstCell.translated(0, -kMenuBar));
+
+    manager.setExclusiveZone(&menuBar, wm::ScreenEdge::Top, kMenuBar);
+    frame();
+    EXPECT_EQ(widgetBounds(clock), kFirstCell);
+}
+
 TEST_F(DesktopWidgetsTest, AClickOnAWidgetLeavesTheActiveWindowActive)
 {
     const base::Rect clock = widgetBounds(widget(0).id);

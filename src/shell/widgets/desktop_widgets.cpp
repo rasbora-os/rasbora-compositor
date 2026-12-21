@@ -95,12 +95,15 @@ DesktopWidgets::DesktopWidgets(Shell *shell, std::string layoutPath, Sources sou
         }));
     }
     m_subscriptions.push_back(m_layout->changed.connect([this] { sync(); }));
-    m_subscriptions.push_back(m_shell->outputsChanged.connect([this] {
+    const auto workAreasChanged = [this] {
         fitLayout();
         sync();
         if (m_editing)
             placeGallery();
-    }));
+    };
+    m_subscriptions.push_back(m_shell->outputsChanged.connect(workAreasChanged));
+    // The menu bar and the Dock take their edges after the widgets are placed.
+    m_subscriptions.push_back(m_shell->windowManager()->exclusiveZonesChanged.connect(workAreasChanged));
     m_subscriptions.push_back(m_shell->styleChanged.connect([this] {
         for (const std::unique_ptr<Item> &item : m_items) {
             item->glassDark = -1;
