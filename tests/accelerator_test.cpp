@@ -490,7 +490,7 @@ TEST_F(AcceleratorTest, ServiceValidatesConfirmsAndReportsConflicts)
     answer = parse(service.setCustomCommand("", "Launcher", "true"));
     ASSERT_EQ("success", answer["result"].toString());
     const std::string custom = answer["action"].toString();
-    answer = parse(service.addAccelerator(custom, KEY_SPACE, 0, AltDown));
+    answer = parse(service.addAccelerator(custom, KEY_SPACE, 0, AltDown | ShiftDown));
     EXPECT_EQ("success", answer["result"].toString());
     EXPECT_EQ("success", parse(service.removeCustomCommand(custom))["result"].toString());
     seat.setShortcutConvention(input::ShortcutConvention::Pc);
@@ -623,7 +623,7 @@ TEST_F(AcceleratorTest, ServiceListsActionsWithTheirDefaultsOverTheBus)
             const base::json::Value &defaults = action["defaults"];
             ASSERT_EQ(1u, defaults.size());
             EXPECT_EQ(XKB_KEY_space, defaults[0]["keysym"].toInt());
-            EXPECT_EQ(static_cast<int>(MetaDown), defaults[0]["modifiers"].toInt());
+            EXPECT_EQ(static_cast<int>(AltDown), defaults[0]["modifiers"].toInt());
             continue;
         }
         if (action["name"].toString() == "toggle-overview") {

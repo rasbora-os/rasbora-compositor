@@ -40,15 +40,15 @@ TEST_F(AcceleratorTest, CustomShortcutRunsItsCommandUntilRemoved)
     const auto slot = configuration->setCustomCommand(std::nullopt, "Launcher", "launcher --toggle");
     ASSERT_TRUE(slot);
     ASSERT_EQ(AcceleratorConfigResult::Success,
-              configuration->addUserAccelerator(*slot, Accelerator(XKB_KEY_space, AltDown)));
-    chord({KEY_LEFTALT}, KEY_SPACE);
+              configuration->addUserAccelerator(*slot, Accelerator(XKB_KEY_space, AltDown | ShiftDown)));
+    chord({KEY_LEFTALT, KEY_LEFTSHIFT}, KEY_SPACE);
     EXPECT_EQ(std::vector<std::string> {"launcher --toggle"}, delegate.commands);
     EXPECT_TRUE(std::find(keyboardDelegate->keys.begin(), keyboardDelegate->keys.end(),
                           std::pair<uint32_t, bool>(KEY_SPACE, true))
                 == keyboardDelegate->keys.end());
 
     ASSERT_TRUE(configuration->removeCustomCommand(*slot));
-    chord({KEY_LEFTALT}, KEY_SPACE);
+    chord({KEY_LEFTALT, KEY_LEFTSHIFT}, KEY_SPACE);
     EXPECT_EQ(1u, delegate.commands.size());
     EXPECT_TRUE(std::find(keyboardDelegate->keys.begin(), keyboardDelegate->keys.end(),
                           std::pair<uint32_t, bool>(KEY_SPACE, true))
@@ -526,22 +526,22 @@ TEST_F(AcceleratorTest, TheClipboardHistoryKeyGoesToTheShellUnderBothConventions
     EXPECT_EQ(paste, keyboardDelegate->keys);
 }
 
-TEST_F(AcceleratorTest, MetaSpaceTogglesQuickSearch)
+TEST_F(AcceleratorTest, OptionSpaceTogglesQuickSearch)
 {
     wm::Window *window = makeWindow(base::Rect(100, 100, 300, 200));
     manager.activation()->activate(window);
 
-    chord({KEY_LEFTMETA}, KEY_SPACE);
-    EXPECT_EQ(1, delegate.quickSearchToggles);
-    // Releasing Meta after the chord does not open Launchpad as well.
-    EXPECT_EQ(0, delegate.appListToggles);
-
-    // Command+Space stays the applications' Control+Space, which switches input methods.
-    seat.setShortcutConvention(input::ShortcutConvention::Command);
-    configuration->setConvention(input::ShortcutConvention::Command);
     chord({KEY_LEFTALT}, KEY_SPACE);
     EXPECT_EQ(1, delegate.quickSearchToggles);
-    chord({KEY_LEFTCTRL, KEY_LEFTALT}, KEY_SPACE);
+    chord({KEY_LEFTMETA}, KEY_SPACE);
+    EXPECT_EQ(1, delegate.quickSearchToggles);
+
+    // Option sits where Meta is on a PC keyboard, and Command where Alt is.
+    seat.setShortcutConvention(input::ShortcutConvention::Command);
+    configuration->setConvention(input::ShortcutConvention::Command);
+    chord({KEY_LEFTMETA}, KEY_SPACE);
+    EXPECT_EQ(2, delegate.quickSearchToggles);
+    chord({KEY_LEFTALT}, KEY_SPACE);
     EXPECT_EQ(2, delegate.quickSearchToggles);
 }
 
