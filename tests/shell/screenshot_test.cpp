@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <regex>
 #include <tuple>
 
 #include <fcntl.h>
@@ -339,9 +340,7 @@ TEST_F(ScreenshotTest, CaptureTakesThePortionAtTheScreensDensityToAFile)
     EXPECT_EQ((std::vector<std::string> {"outputs 1"}), grabber->calls);
     ASSERT_EQ(1u, saved.size());
     const std::string name = std::filesystem::path(saved.front()).filename().string();
-    EXPECT_TRUE(name.starts_with("Screenshot ")) << name;
-    EXPECT_TRUE(name.ends_with(".png")) << name;
-    EXPECT_NE(std::string::npos, name.find(" at ")) << name;
+    EXPECT_TRUE(std::regex_match(name, std::regex("Screenshot-[0-9]{14}\\.png"))) << name;
     // 1.5 device pixels a logical one.
     const ui::Bitmap picture = ui::Bitmap::decodeFile(saved.front());
     EXPECT_EQ(base::Size(300, 150), picture.size());

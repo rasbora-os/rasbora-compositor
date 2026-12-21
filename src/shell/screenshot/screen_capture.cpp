@@ -62,6 +62,16 @@ static std::string timestamp()
     return std::format("{} at {}", date, time);
 }
 
+static std::string compactTimestamp()
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm local {};
+    localtime_r(&now, &local);
+    char stamp[16];
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d%H%M%S", &local);
+    return stamp;
+}
+
 // On a worker: the name stays taken until released.
 static std::string uniqueName(ScreenCapture::SavingNames &names, const std::string &folder,
                               const std::string &stem, const std::string &suffix)
@@ -816,7 +826,7 @@ void ScreenCapture::deliverImages(std::vector<ui::Bitmap> images, std::vector<ba
 void ScreenCapture::saveImages(std::vector<ui::Bitmap> pictures)
 {
     const std::string folder = m_settings->imageFolder();
-    const std::string stem = "Screenshot " + timestamp();
+    const std::string stem = "Screenshot-" + compactTimestamp();
     m_jobs.push_back(base::runInThread(
             [folder, stem, pictures = std::move(pictures), names = m_saving] {
                 std::vector<std::string> saved;

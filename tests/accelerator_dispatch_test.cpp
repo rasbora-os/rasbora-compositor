@@ -545,6 +545,23 @@ TEST_F(AcceleratorTest, OptionSpaceTogglesQuickSearch)
     EXPECT_EQ(2, delegate.quickSearchToggles);
 }
 
+TEST_F(AcceleratorTest, MetaShiftSTakesAPartialScreenshot)
+{
+    wm::Window *window = makeWindow(base::Rect(100, 100, 300, 200));
+    manager.activation()->activate(window);
+
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_S);
+    EXPECT_EQ(std::vector<std::string> {"partial"}, delegate.captures);
+
+    // The key beside Space is Command there, and Command+Shift+S stays Save As.
+    seat.setShortcutConvention(input::ShortcutConvention::Command);
+    configuration->setConvention(input::ShortcutConvention::Command);
+    chord({KEY_LEFTMETA, KEY_LEFTSHIFT}, KEY_S);
+    EXPECT_EQ((std::vector<std::string> {"partial", "partial"}), delegate.captures);
+    chord({KEY_LEFTALT, KEY_LEFTSHIFT}, KEY_S);
+    EXPECT_EQ((std::vector<std::string> {"partial", "partial"}), delegate.captures);
+}
+
 TEST_F(AcceleratorTest, SendPasteTypesTheApplicationsPasteShortcut)
 {
     auto delegateOwner = std::make_unique<RecordingKeyboardDelegate>();

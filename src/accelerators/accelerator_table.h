@@ -73,6 +73,7 @@ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
         {true, XKB_KEY_Print, NoModifier, AcceleratorAction::StartCaptureMode},
         {true, XKB_KEY_Print, ShiftDown, AcceleratorAction::TakeScreenshot},
         {true, XKB_KEY_Print, MetaDown | ShiftDown, AcceleratorAction::TakePartialScreenshot},
+        {true, XKB_KEY_s, MetaDown | ShiftDown, AcceleratorAction::TakePartialScreenshot},
         {true, XKB_KEY_Escape, ControlDown | MetaDown, AcceleratorAction::StopScreenRecording},
 
         {true, XKB_KEY_v, MetaDown, AcceleratorAction::ToggleClipboardHistory},
@@ -144,6 +145,8 @@ inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
         {true, XKB_KEY_Print, NoModifier, AcceleratorAction::StartCaptureMode},
         {true, XKB_KEY_Print, ShiftDown, AcceleratorAction::TakeScreenshot},
         {true, XKB_KEY_Print, MetaDown | ShiftDown, AcceleratorAction::TakePartialScreenshot},
+        // Command+Shift+S stays the applications' Save As.
+        {true, XKB_KEY_s, AltDown | ShiftDown, AcceleratorAction::TakePartialScreenshot},
         {true, XKB_KEY_Escape, ControlDown | MetaDown, AcceleratorAction::StopScreenRecording},
 
         {true, XKB_KEY_v, ControlDown | MetaDown, AcceleratorAction::ToggleClipboardHistory},
